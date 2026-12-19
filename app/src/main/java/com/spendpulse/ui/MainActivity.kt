@@ -56,6 +56,7 @@ class MainActivity : FragmentActivity() {
         } catch (_: Throwable) {
         }
 
+        MerchantIcons.load(applicationContext)
         lock = AppLock(applicationContext)
         onboarded = lock.onboarded
         locked = lock.hasPin

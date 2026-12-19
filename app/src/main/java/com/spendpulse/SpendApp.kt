@@ -59,7 +59,7 @@ object CrashLog {
 class SpendApp : Application() {
     val repo: TxnRepository by lazy {
         val db = AppDatabase.get(this)
-        TxnRepository(db.dao(), db.ruleDao(), db.budgetDao(), ::notifyNew)
+        TxnRepository(db.dao(), db.ruleDao(), db.budgetDao(), db.personDao(), ::notifyNew)
     }
 
     override fun onCreate() {
