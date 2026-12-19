@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,6 +47,16 @@ import java.util.Date
 
 private val pad = PaddingValues(16.dp)
 private val gap = Arrangement.spacedBy(12.dp)
+
+/** Hands the CSV to the phone's share sheet: mail, Drive, WhatsApp, whatever is installed. */
+fun shareCsv(ctx: android.content.Context, csv: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "SpendPulse export")
+        putExtra(Intent.EXTRA_TEXT, csv)
+    }
+    ctx.startActivity(Intent.createChooser(send, "Export transactions (CSV)"))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,7 +96,7 @@ fun AppRoot(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLock
         floatingActionButton = { if (tab < 2) FloatingActionButton(onClick = { showAdd = true }) { Text("+") } }
     ) { inner ->
         // Screens slide in from the side the tab sits on, so the move has a direction.
-        AnimatedContent(
+        AnimatedContent<Int>(
             targetState = tab,
             transitionSpec = {
                 val forward = targetState > initialState
