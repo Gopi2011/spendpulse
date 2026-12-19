@@ -2,14 +2,22 @@ package com.spendpulse.ui
 
 import android.Manifest
 import android.content.ComponentName
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.spendpulse.CrashLog
 import com.spendpulse.SpendApp
 import com.spendpulse.data.SmsImporter
 import com.spendpulse.receiver.SpendNotificationListener
@@ -29,15 +38,23 @@ class MainActivity : FragmentActivity() {
     private var onboarded by mutableStateOf(true)
     private var stoppedAt = 0L
 
+    // Registered as a field, which is the supported point in the lifecycle to do it.
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted[Manifest.permission.READ_SMS] == true) importOldMessagesOnce()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Hides app content in recents and blocks screenshots. Remove this line if you want screenshots.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
 
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-            if (res[Manifest.permission.READ_SMS] == true) importOldMessagesOnce()
-        }.launch(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS, Manifest.permission.POST_NOTIFICATIONS))
-        importOldMessagesOnce() // no-op unless permission was already granted
+        // If the last run died, show the stack trace instead of starting up again.
+        // Built from plain Android views on purpose: it still works if Compose is what broke.
+        CrashLog.read(this)?.let { report -> showCrashReport(report); return }
+
+        // Hides app content in recents and blocks screenshots. Remove this line if you want screenshots.
+        try {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        } catch (_: Throwable) {
+        }
 
         lock = AppLock(applicationContext)
         onboarded = lock.onboarded
@@ -46,23 +63,68 @@ class MainActivity : FragmentActivity() {
         setContent {
             SpendTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    // Asked for once the first frame is up, so a denied dialog cannot stall startup.
+                    LaunchedEffect(Unit) {
+                        try {
+                            permissions.launch(
+                                arrayOf(
+                                    Manifest.permission.RECEIVE_SMS,
+                                    Manifest.permission.READ_SMS,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            )
+                        } catch (_: Throwable) {
+                        }
+                        importOldMessagesOnce()
+                    }
                     when {
-                        !onboarded -> PinSetupScreen(lock, this, allowSkip = true) { onboarded = true; locked = false }
-                        locked -> LockScreen(lock, this) { locked = false }
-                        else -> AppRoot(viewModel(), lock, this) { locked = true }
+                        !onboarded -> PinSetupScreen(lock, this@MainActivity, allowSkip = true) { onboarded = true; locked = false }
+                        locked -> LockScreen(lock, this@MainActivity) { locked = false }
+                        else -> AppRoot(viewModel(), lock, this@MainActivity) { locked = true }
                     }
                 }
             }
         }
     }
 
+    private fun showCrashReport(report: String) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(36, 56, 36, 36)
+        }
+        root.addView(TextView(this).apply {
+            text = "SpendPulse stopped last time. Send this to Claude."
+            setTextColor(Color.BLACK)
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        root.addView(Button(this).apply {
+            text = "Clear and start the app"
+            setOnClickListener { CrashLog.clear(this@MainActivity); recreate() }
+        })
+        root.addView(ScrollView(this).apply {
+            addView(TextView(this@MainActivity).apply {
+                text = report
+                setTextColor(Color.BLACK)
+                textSize = 10f
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+            })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+    }
+
     /** First run: read the last 90 days of bank SMS so totals are correct from day one. */
     private fun importOldMessagesOnce() {
-        val prefs = getSharedPreferences("app", MODE_PRIVATE)
-        if (prefs.getBoolean("old_sms_imported", false)) return
-        lifecycleScope.launch {
-            val n = SmsImporter.run(applicationContext, (application as SpendApp).repo, System.currentTimeMillis() - 90L * 86_400_000L)
-            if (n >= 0) prefs.edit().putBoolean("old_sms_imported", true).apply()
+        try {
+            val prefs = getSharedPreferences("app", MODE_PRIVATE)
+            if (prefs.getBoolean("old_sms_imported", false)) return
+            lifecycleScope.launch {
+                val n = SmsImporter.run(applicationContext, (application as SpendApp).repo, System.currentTimeMillis() - 90L * 86_400_000L)
+                if (n >= 0) prefs.edit().putBoolean("old_sms_imported", true).apply()
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -70,11 +132,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!::lock.isInitialized) return          // the crash screen is showing
         if (lock.hasPin && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > LOCK_AFTER_MS) locked = true
         // Some phones silently unbind the listener; ask the system to reconnect it.
         try {
             NotificationListenerService.requestRebind(ComponentName(this, SpendNotificationListener::class.java))
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {
+        }
     }
 
     companion object { const val LOCK_AFTER_MS = 30_000L }
