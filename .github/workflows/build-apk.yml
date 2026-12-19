@@ -3,18 +3,24 @@ name: Build APK
 on:
   push:
     branches: [main, master]
-  workflow_dispatch:        # lets you start a build by hand from the Actions tab
+  workflow_dispatch:
 
 permissions:
-  contents: write           # needed to attach the APK to a release
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - name: Check the project is actually here
+        run: |
+          ls -la
+          test -f settings.gradle.kts || { echo "::error::No settings.gradle.kts at the repo root. Upload the contents of the SpendPulse folder, not the folder itself."; exit 1; }
+          test -d app || { echo "::error::No app/ folder at the repo root."; exit 1; }
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -26,16 +32,14 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Keep the APK on this run
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: spendpulse-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      # Publishes a release so the APK gets a permanent public link for the QR code.
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
