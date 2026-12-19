@@ -1,0 +1,26 @@
+# Build output
+build/
+app/build/
+.gradle/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Local configuration (machine-specific paths, keystore locations)
+local.properties
+.externalNativeBuild/
+captures/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# Keystores: never commit a signing key
+*.jks
+*.keystore
