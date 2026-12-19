@@ -139,6 +139,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Declared before `search`, which combines it: Kotlin initialises properties in source order. */
     val dayFilter = MutableStateFlow<Int?>(null)
 
+    /**
+     * Plenty of alerts name the bank but no account number ("debited from your account").
+     * When a bank has exactly one number on record, those alerts belong to it. Without this
+     * they grouped under their own key and the bank appeared twice: once with a number,
+     * once without. Two or more numbers and we cannot tell, so they stay separate.
+     */
+    private val soleAccount = repo.all.map { all ->
+        all.asSequence().filter { it.account != null }
+            .groupBy({ it.bank ?: "Other" }, { it.account!! })
+            .mapValues { (_, accounts) -> accounts.distinct() }
+            .filterValues { it.size == 1 }
+            .mapValues { it.value.first() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     private data class Search(val q: String, val f: TxnFilter, val every: Boolean, val card: String?, val day: Int?)
 
     private val search = combine(query, filter, allTime, cardKey, dayFilter) { a ->
@@ -165,7 +179,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** Groups a transaction onto its account card. Bank plus last four is enough to be unique. */
-    private fun cardKeyOf(t: Txn) = (t.bank ?: "Other") + "|" + (t.account ?: "-")
+    private fun cardKeyOf(t: Txn): String {
+        val bank = t.bank ?: "Other"
+        return bank + "|" + (t.account ?: soleAccount.value[bank] ?: "-")
+    }
 
     /** One card per account seen this month, biggest spender first. */
     val cards = state.map { d ->
@@ -220,7 +237,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun prevMonth() { offset.value -= 1 }
     fun nextMonth() { if (offset.value < 0) offset.value += 1 }
 
-    fun addCash(rupees: Double, merchant: String) = viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant) }
+    fun addCash(rupees: Double, merchant: String, whenMillis: Long) =
+        viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant, whenMillis) }
     fun toggleExcluded(t: Txn) = viewModelScope.launch { repo.toggleExcluded(t) }
     fun setCategory(t: Txn, c: String, remember: Boolean) = viewModelScope.launch { repo.setCategory(t, c, remember) }
     fun setNote(t: Txn, note: String) = viewModelScope.launch { repo.setNote(t, note) }
@@ -232,4 +250,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onDone(SmsImporter.run(getApplication(), repo, System.currentTimeMillis() - days * 86_400_000L))
     }
     fun export(onReady: (String) -> Unit) = viewModelScope.launch { onReady(repo.exportCsv()) }
+
+    /**
+     * A bank statement the user picked. Parsing and reconciliation both happen here so the
+     * screen only has to hand over the text and show the sentence that comes back.
+     */
+    fun importStatement(csv: String, onDone: (String) -> Unit) = viewModelScope.launch {
+        val rows = com.spendpulse.parser.StatementCsv.parse(csv)
+        if (rows.isEmpty()) {
+            onDone("Could not read that file. Export it as CSV from your bank, with its column headings.")
+            return@launch
+        }
+        val r = repo.importStatement(rows)
+        onDone(
+            buildString {
+                append("Read ")
+                append(rows.size)
+                append(if (rows.size == 1) " row. " else " rows. ")
+                append("Added ")
+                append(r.added)
+                if (r.alreadyKnown > 0) {
+                    append("; ")
+                    append(r.alreadyKnown)
+                    append(" already tracked")
+                }
+                append(".")
+            }
+        )
+    }
 }

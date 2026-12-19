@@ -2,6 +2,7 @@ package com.spendpulse.data
 
 import com.spendpulse.parser.Categorizer
 import com.spendpulse.parser.ParsedTxn
+import com.spendpulse.parser.StatementRow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,7 +18,15 @@ class TxnRepository(
     val budgets = budgetDao.all()
     val personLabels = personDao.all()
 
-    companion object { const val WINDOW_MS = 2 * 60 * 1000L }
+    companion object {
+        const val WINDOW_MS = 2 * 60 * 1000L
+        /** A statement row and a live alert for the same payment can be a day apart. */
+        const val STATEMENT_WINDOW_MS = 36L * 60 * 60 * 1000L
+        /** Your money leaving one of your accounts and landing in another. */
+        const val TRANSFER_WINDOW_MS = 15L * 60 * 1000L
+    }
+
+    data class ImportResult(val added: Int, val alreadyKnown: Int, val unreadable: Int)
 
     private suspend fun ruleMap() = rules.all().associate { it.keyword to it.category }
 
@@ -52,16 +61,67 @@ class TxnRepository(
             vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )
         val id = dao.insert(t)
+        markIfSelfTransfer(t.copy(id = id))
         if (source != Source.IMPORT) onNew(t.copy(id = id)) // live alerts only, not history
         return true
     }
 
-    suspend fun addCash(amountPaise: Long, merchant: String) {
+    /**
+     * Rows from a bank statement. Reconciles against what the alerts already captured so a
+     * statement never doubles anything up: same reference wins outright, otherwise the same
+     * amount and direction inside a day and a half. Anything left over is new history.
+     */
+    suspend fun importStatement(rows: List<StatementRow>): ImportResult {
+        var added = 0
+        var known = 0
+        val map = ruleMap()
+        for (r in rows) {
+            val match = r.reference?.let { dao.byUtr(it) }
+                ?: dao.candidates(
+                    r.amountPaise, r.isDebit,
+                    r.timestamp - STATEMENT_WINDOW_MS, r.timestamp + STATEMENT_WINDOW_MS
+                ).firstOrNull()
+            if (match != null) {
+                // The statement often knows the reference when the SMS did not.
+                if (match.utr == null && r.reference != null) dao.update(match.copy(utr = r.reference))
+                known++
+                continue
+            }
+            dao.insert(
+                Txn(
+                    amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = r.description,
+                    utr = r.reference, timestamp = r.timestamp,
+                    category = Categorizer.categorize(r.description, map), source = Source.IMPORT
+                )
+            )
+            added++
+        }
+        return ImportResult(added, known, 0)
+    }
+
+    /**
+     * Moving ₹5,000 from your savings to your current account shows up twice: a debit from
+     * one and a credit into the other. Neither is spending, so when the pair turns up within
+     * a quarter of an hour both are left out of the totals. The user can undo it per entry.
+     */
+    private suspend fun markIfSelfTransfer(t: Txn) {
+        val opposite = dao.candidates(
+            t.amountPaise, !t.isDebit,
+            t.timestamp - TRANSFER_WINDOW_MS, t.timestamp + TRANSFER_WINDOW_MS
+        ).firstOrNull { it.id != t.id && !it.excluded && it.account != t.account }
+            ?: return
+        dao.update(t.copy(excluded = true, note = noteOr(t.note, "Transfer between your own accounts")))
+        dao.update(opposite.copy(excluded = true, note = noteOr(opposite.note, "Transfer between your own accounts")))
+    }
+
+    private fun noteOr(existing: String, fallback: String) = existing.ifBlank { fallback }
+
+    suspend fun addCash(amountPaise: Long, merchant: String, whenMillis: Long = System.currentTimeMillis()) {
         val m = merchant.ifBlank { "Cash" }
         dao.insert(
             Txn(
                 amountPaise = amountPaise, isDebit = true, merchant = m,
-                timestamp = System.currentTimeMillis(),
+                timestamp = whenMillis,
                 category = Categorizer.categorize(m, ruleMap()), source = Source.MANUAL
             )
         )

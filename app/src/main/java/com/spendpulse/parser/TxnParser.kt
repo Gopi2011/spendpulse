@@ -28,11 +28,21 @@ object TxnParser {
     private val debitRx = Regex("""\b(debited|spent|paid|sent|withdrawn|purchase)\b""", RegexOption.IGNORE_CASE)
     private val creditRx = Regex("""\b(credited|received|deposited|refund)\b""", RegexOption.IGNORE_CASE)
     private val accountRx = Regex("""(?:a/c|acct?|account|card)\s*(?:no\.?)?\s*[xX*]*(\d{4})""", RegexOption.IGNORE_CASE)
-    private val utrRx = Regex("""(?:upi\s*ref(?:erence)?(?:\s*no)?|ref(?:erence)?\s*(?:no)?|utr)[:\s.]*(\d{9,14})""", RegexOption.IGNORE_CASE)
+    private val utrRx = Regex("""(?:upi\s*ref(?:erence)?(?:\s*no)?|ref(?:erence)?\s*(?:no)?|utr|upi)[:\s.]*(\d{9,14})""", RegexOption.IGNORE_CASE)
     private val vpaRx = Regex("""\b([A-Za-z0-9.\-_]{2,30}@[a-z]{2,12})\b""")
     /** A 10-digit Indian mobile number standing on its own, not part of a longer reference. */
     private val phoneRx = Regex("""(?<![0-9])([6-9][0-9]{9})(?![0-9])""")
-    private val merchantRx = Regex("""(?:\bto\b|\bat\b|\btowards\b|\bfrom\b)\s+([A-Za-z0-9@._&' -]{2,30}?)(?=\s+(?:on|via|ref|upi|using|a/c|acct|\.|,)|[.,]|$)""", RegexOption.IGNORE_CASE)
+    private val merchantRx = Regex("""(\bto\b|\bat\b|\btowards\b|\bfrom\b|\bby\b)\s+([A-Za-z0-9@._&' -]{2,30}?)(?=\s+(?:on|via|ref|upi|using|a/c|acct|\.|,)|[.,;]|$)""", RegexOption.IGNORE_CASE)
+
+    /** A phrase naming an account rather than a payee: "from your Indian Bank a/c XX3344". */
+    private val notAPayeeRx = Regex("""\b(a/c|acct|account|bank|card|wallet|upi|ref|utr|balance|avl|your|my)\b""", RegexOption.IGNORE_CASE)
+
+    /** Last resort: Indian alerts often shout the merchant. Everything here is never a merchant. */
+    private val capsRx = Regex("""\b([A-Z][A-Z0-9&.'-]{2,24})\b""")
+    private val capsStop = setOf(
+        "INR", "RS", "UPI", "REF", "UTR", "OTP", "NEFT", "IMPS", "RTGS", "ATM", "POS", "NOT",
+        "YOU", "CALL", "SMS", "BANK", "ACCT", "AVL", "BAL", "CR", "DR", "TXN", "INFO", "DEAR"
+    )
 
     /** Sender IDs are the only place an SMS says which bank it came from. */
     private val banks = mapOf(
@@ -46,7 +56,11 @@ object TxnParser {
         "AUBANK" to "AU Bank", "BOIIND" to "Bank of India", "CENTBK" to "Central Bank",
         "UCOBNK" to "UCO Bank", "IOBCHN" to "IOB", "MAHABK" to "Bank of Maharashtra",
         "KVBANK" to "KVB", "TMBANK" to "TMB", "CSBBNK" to "CSB", "DBSBNK" to "DBS",
-        "HSBCIN" to "HSBC", "SCBANK" to "Standard Chartered", "CITIBK" to "Citi", "AMEXIN" to "Amex"
+        "HSBCIN" to "HSBC", "SCBANK" to "Standard Chartered", "CITIBK" to "Citi", "AMEXIN" to "Amex",
+        "INDBNK" to "Indian Bank", "ALLBNK" to "Indian Bank",
+        "BOBTXN" to "Bank of Baroda", "BOBSMS" to "Bank of Baroda", "BOBIBN" to "Bank of Baroda",
+        "IDBIBK" to "IDBI Bank", "KARBNK" to "Karnataka Bank", "SIBSMS" to "South Indian Bank",
+        "BDNBNK" to "Bandhan Bank", "JKBANK" to "J&K Bank", "PSBANK" to "Punjab & Sind Bank"
     )
 
     /** "VM-HDFCBK-S" -> "HDFC Bank". Unknown codes are tidied up rather than dropped. */
@@ -68,7 +82,48 @@ object TxnParser {
         else -> Instrument.ACCOUNT
     }
 
-    fun isBankSender(sender: String?) = sender != null && senderRx.matches(sender)
+    /** Some OEMs hand the sender ID back in lower case, so compare in upper. */
+    fun isBankSender(sender: String?) = sender != null && senderRx.matches(sender.uppercase())
+
+    /**
+     * Moving your own money between your own accounts is not spending. Banks say so in the
+     * alert often enough to catch most of it on wording alone; the rest is caught by pairing
+     * a debit with a matching credit (see TxnRepository).
+     */
+    private val selfTransferRx = Regex(
+        """\b(self\s*transfer|to\s+self|own\s+account|your\s+own\s+a/?c|between\s+your\s+accounts|fund\s*transfer\s+to\s+self)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun looksLikeSelfTransfer(text: String) = selfTransferRx.containsMatchIn(text)
+
+    /**
+     * One alert names several things with the same prepositions: "Sent Rs.1500 from Kotak a/c
+     * XX2211 to 9876543210@ybl" offers both "Kotak" and the payee. Take every candidate, drop
+     * the ones naming an account, then prefer the direction that fits: money goes *to* a payee
+     * on a debit and comes *from* or *by* one on a credit. Falls back to a shouted name.
+     */
+    private fun merchantOf(text: String, isDebit: Boolean, vpa: String?, bank: String?): String {
+        val hits = merchantRx.findAll(text)
+            .map { it.groupValues[1].lowercase() to it.groupValues[2].trim().trim('-', '.', ' ') }
+            .filter { (_, name) -> name.length >= 2 && !notAPayeeRx.containsMatchIn(name) }
+            .filter { (_, name) -> !name.equals(bank, ignoreCase = true) }
+            .toList()
+        if (hits.isNotEmpty()) {
+            val order = if (isDebit) listOf("to", "at", "towards", "by", "from")
+            else listOf("from", "by", "at", "towards", "to")
+            return hits.minByOrNull { (prep, _) ->
+                order.indexOf(prep).let { if (it < 0) order.size else it }
+            }!!.second
+        }
+        if (vpa != null) return vpa
+        // "ICICI Bank Acct XX1156 debited..." must not yield "ICICI" as the merchant.
+        val bankWords = bank?.split(' ', '&')?.map { it.uppercase() }?.toSet() ?: emptySet()
+        val shouted = capsRx.findAll(text).map { it.groupValues[1] }
+            .filter { it !in capsStop && it.uppercase() !in bankWords && !it.any { c -> c.isDigit() } }
+            .firstOrNull()
+        return shouted ?: "Unknown"
+    }
 
     fun parse(text: String, sender: String? = null): ParsedTxn? {
         if (text.contains("OTP", ignoreCase = true)) return null
@@ -80,8 +135,11 @@ object TxnParser {
         val isDebit = debitRx.containsMatchIn(text)
         if (!isCredit && !isDebit) return null
 
-        val merchant = merchantRx.find(text)?.groupValues?.get(1)?.trim() ?: "Unknown"
+        val bank = bankOf(sender)
         val vpa = vpaRx.find(text)?.groupValues?.get(1)
+        val debitFirst = isDebit && !isCredit ||
+            (isDebit && isCredit && debitRx.find(text)!!.range.first < creditRx.find(text)!!.range.first)
+        val merchant = merchantOf(text, debitFirst, vpa, bank)
         val local = vpa?.substringBefore('@')
 
         // Treat it as a person when the handle is a phone number, when the payee itself is one,
@@ -95,13 +153,13 @@ object TxnParser {
 
         return ParsedTxn(
             amountPaise = paise,
-            isDebit = isDebit && !isCredit || (isDebit && isCredit && debitRx.find(text)!!.range.first < creditRx.find(text)!!.range.first),
+            isDebit = debitFirst,
             merchant = merchant,
             account = accountRx.find(text)?.groupValues?.get(1),
             utr = utrRx.find(text)?.groupValues?.get(1),
             vpa = vpa,
             isPerson = person,
-            bank = bankOf(sender),
+            bank = bank,
             instrument = instrumentOf(text)
         )
     }

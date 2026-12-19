@@ -71,6 +71,9 @@ class SpendApp : Application() {
             )
         } catch (_: Throwable) {
         }
+        // Budgets are checked once a day in the background, so an overrun reaches you
+        // without having to open the app.
+        com.spendpulse.work.BudgetWorker.schedule(this)
     }
 
     /** Heads-up for every new payment. Amounts are hidden on the lock screen. */

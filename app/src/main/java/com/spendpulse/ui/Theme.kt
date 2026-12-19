@@ -49,15 +49,18 @@ val ChipGoldInk = Color(0xFF8A6520)
  * Matched by eye from each bank's own palette; no logos or trademarked assets are used.
  */
 private val bankColors = mapOf(
-    "HDFC Bank" to 0xFF004C8F, "SBI" to 0xFF22409A, "SBI Card" to 0xFF1B3A93,
+    "HDFC Bank" to 0xFF004C8F, "SBI" to 0xFF2A2075, "SBI Card" to 0xFF1B3A93,
     "ICICI Bank" to 0xFFAE275F, "Axis Bank" to 0xFF97144D, "Kotak" to 0xFFED232A,
     "PNB" to 0xFF8E1537, "Canara Bank" to 0xFF00529B, "Union Bank" to 0xFFC8102E,
     "IDFC First" to 0xFF9C1D27, "Yes Bank" to 0xFF00518F, "IndusInd" to 0xFF98252B,
     "Federal Bank" to 0xFF0033A0, "RBL Bank" to 0xFFCF2027, "AU Bank" to 0xFFE72E4B,
-    "Bank of India" to 0xFF1B3C8C, "Central Bank" to 0xFF1A4FA0, "UCO Bank" to 0xFF0B4EA2,
+    "Bank of India" to 0xFF017DC7, "Central Bank" to 0xFF1A4FA0, "UCO Bank" to 0xFF0B4EA2,
     "IOB" to 0xFF1C4E9D, "Bank of Maharashtra" to 0xFF0C4DA2, "KVB" to 0xFF00539F,
     "TMB" to 0xFF0F5FA6, "CSB" to 0xFF004B8D, "DBS" to 0xFFE4002B, "HSBC" to 0xFFDB0011,
-    "Standard Chartered" to 0xFF0473EA, "Citi" to 0xFF056DAE, "Amex" to 0xFF006FCF
+    "Standard Chartered" to 0xFF0473EA, "Citi" to 0xFF056DAE, "Amex" to 0xFF006FCF,
+    "Indian Bank" to 0xFF1B3F94, "Bank of Baroda" to 0xFFF05A28, "IDBI Bank" to 0xFF0C7C4B,
+    "Karnataka Bank" to 0xFFC8102E, "South Indian Bank" to 0xFF00573F,
+    "Bandhan Bank" to 0xFFE2231A, "J&K Bank" to 0xFF9B1B30, "Punjab & Sind Bank" to 0xFF8E1537
 )
 
 /** A bank's colour, or a stable colour from the app palette for one we do not know. */

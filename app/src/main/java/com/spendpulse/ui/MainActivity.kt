@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.graphics.Color
 import android.graphics.Typeface
+import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.view.ViewGroup
@@ -101,6 +102,24 @@ class MainActivity : FragmentActivity() {
             setTextColor(Color.BLACK)
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
+        })
+        root.addView(Button(this).apply {
+            text = "Share this report"
+            setOnClickListener {
+                try {
+                    startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "SpendPulse crash")
+                                putExtra(Intent.EXTRA_TEXT, report)
+                            },
+                            "Send the crash report"
+                        )
+                    )
+                } catch (_: Throwable) {
+                }
+            }
         })
         root.addView(Button(this).apply {
             text = "Clear and start the app"

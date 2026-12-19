@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import com.spendpulse.security.AppLock
 import com.spendpulse.security.canUseBiometric
 import com.spendpulse.security.promptBiometric
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
 
 private val pad = PaddingValues(16.dp)
@@ -125,7 +128,7 @@ fun AppRoot(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLock
             }
         }
     }
-    if (showAdd) AddCashDialog({ showAdd = false }) { a, w -> vm.addCash(a, w); showAdd = false }
+    if (showAdd) AddCashDialog({ showAdd = false }) { a, w, at -> vm.addCash(a, w, at); showAdd = false }
     sheetTxn?.let { t ->
         TxnSheet(t, vm, onDismiss = { vm.selected.value = null }) { tab = 1 }
     }
@@ -684,6 +687,39 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
+                    var importMsg by remember { mutableStateOf("") }
+                    val pick = rememberLauncherForActivityResult(
+                        ActivityResultContracts.OpenDocument()
+                    ) { uri ->
+                        if (uri == null) return@rememberLauncherForActivityResult
+                        importMsg = "Reading\u2026"
+                        try {
+                            val text = ctx.contentResolver.openInputStream(uri)
+                                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            if (text.isBlank()) importMsg = "That file was empty."
+                            else vm.importStatement(text) { importMsg = it }
+                        } catch (e: Throwable) {
+                            importMsg = "Could not open that file."
+                        }
+                    }
+                    TextButton(onClick = {
+                        importMsg = ""
+                        // Some file pickers label CSV as text/plain or give it no type at all.
+                        pick.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                    }) { Text("Import a bank statement (CSV)") }
+                    Text(
+                        "From 1 January 2027 banks stop texting for UPI payments of \u20B9500 and under, " +
+                            "so a monthly statement import keeps the small ones in.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (importMsg.isNotBlank()) Text(
+                        importMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline)
                     TextButton(onClick = {
                         vm.export { shareCsv(ctx, it) }
                     }) { Text("Export transactions (CSV)") }
@@ -730,10 +766,31 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
 }
 
 @Composable
-fun AddCashDialog(onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class)
+fun AddCashDialog(onDismiss: () -> Unit, onSave: (Double, String, Long) -> Unit) {
     var amt by remember { mutableStateOf("") }
     var who by remember { mutableStateOf("") }
     var err by remember { mutableStateOf(false) }
+    // Cash is usually entered after the fact, so the date has to be editable.
+    var at by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var picking by remember { mutableStateOf(false) }
+    val dayLabel = remember(at) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) }
+
+    if (picking) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis = at)
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton({
+                    // The picker works in UTC midnight; keep the time of day already on the entry.
+                    picker.selectedDateMillis?.let { at = it + localNoonOffset() }
+                    picking = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ picking = false }) { Text("Cancel") } }
+        ) { DatePicker(state = picker) }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add cash expense") },
@@ -742,16 +799,24 @@ fun AddCashDialog(onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
                 OutlinedTextField(amt, { amt = it; err = false }, label = { Text("Amount (₹)") }, singleLine = true, isError = err,
                     supportingText = { if (err) Text("Enter an amount greater than 0") })
                 OutlinedTextField(who, { who = it }, label = { Text("Paid to") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton({ picking = true }, Modifier.fillMaxWidth()) { Text("Date · " + dayLabel) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val a = amt.toDoubleOrNull()
-                if (a != null && a > 0) onSave(a, who) else err = true
+                if (a != null && a > 0) onSave(a, who, at) else err = true
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+/** Midday in the phone's own zone, so a date picked in UTC lands on the same calendar day here. */
+private fun localNoonOffset(): Long {
+    val c = Calendar.getInstance()
+    return 12L * 60 * 60 * 1000 - c.get(Calendar.ZONE_OFFSET) - c.get(Calendar.DST_OFFSET)
 }
 
 @Composable
@@ -778,6 +843,15 @@ fun TrackingCard() {
             if (!listener) TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }) { Text("Allow UPI notification access") }
+            // Android 13 restricted notification-listener access for sideloaded apps, and
+            // Android 15 did the same for SMS. The toggle stays greyed out until the user
+            // taps "Allow restricted settings", which is buried in the app-info overflow menu.
+            if (!sms || !listener) Text(
+                "Greyed out? Android blocks these for apps installed outside the Play Store. " +
+                    "On that screen tap \u22EE (top right) \u2192 Allow restricted settings, then come back.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
     }
 }
