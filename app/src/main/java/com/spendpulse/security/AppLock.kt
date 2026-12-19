@@ -1,0 +1,41 @@
+package com.spendpulse.security
+
+import android.content.Context
+import android.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+/** App-lock PIN stored as a salted PBKDF2 hash (never the PIN itself). */
+class AppLock(ctx: Context) {
+    private val p = ctx.getSharedPreferences("lock", Context.MODE_PRIVATE)
+
+    val hasPin: Boolean get() = p.contains("hash")
+    var onboarded: Boolean
+        get() = p.getBoolean("onboarded", false)
+        set(v) { p.edit().putBoolean("onboarded", v).apply() }
+    var biometricEnabled: Boolean
+        get() = p.getBoolean("bio", false)
+        set(v) { p.edit().putBoolean("bio", v).apply() }
+
+    fun setPin(pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        p.edit()
+            .putString("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString("hash", Base64.encodeToString(hash(pin, salt), Base64.NO_WRAP))
+            .apply()
+    }
+
+    fun verify(pin: String): Boolean {
+        val salt = Base64.decode(p.getString("salt", null) ?: return false, Base64.NO_WRAP)
+        val want = Base64.decode(p.getString("hash", null) ?: return false, Base64.NO_WRAP)
+        return MessageDigest.isEqual(want, hash(pin, salt))
+    }
+
+    private fun hash(pin: String, salt: ByteArray): ByteArray =
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(PBEKeySpec(pin.toCharArray(), salt, 60_000, 256)).encoded
+
+    companion object { const val PIN_LENGTH = 6 }
+}

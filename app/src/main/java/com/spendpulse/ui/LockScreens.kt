@@ -1,0 +1,172 @@
+package com.spendpulse.ui
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import com.spendpulse.security.AppLock
+import com.spendpulse.security.canUseBiometric
+import com.spendpulse.security.promptBiometric
+
+@Composable
+fun PinDots(filled: Int, total: Int = AppLock.PIN_LENGTH) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(total) { i ->
+            Box(
+                Modifier.size(14.dp).background(
+                    if (i < filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                    CircleShape
+                )
+            )
+        }
+    }
+}
+
+@Composable
+fun PinPad(size: Dp = 72.dp, onDigit: (Char) -> Unit, onDelete: () -> Unit) {
+    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        keys.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { k ->
+                    if (k.isEmpty()) Spacer(Modifier.size(size))
+                    else FilledTonalButton(
+                        onClick = { if (k == "⌫") onDelete() else onDigit(k[0]) },
+                        modifier = Modifier.size(size), shape = CircleShape,
+                        contentPadding = PaddingValues(0.dp)
+                    ) { Text(k, style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var fails by remember { mutableIntStateOf(0) }
+    var blockedUntil by remember { mutableLongStateOf(0L) }
+    val bio = lock.biometricEnabled && canUseBiometric(activity)
+
+    LaunchedEffect(Unit) { if (bio) promptBiometric(activity, onUnlock) }
+
+    fun digit(c: Char) {
+        if (System.currentTimeMillis() < blockedUntil || pin.length >= AppLock.PIN_LENGTH) return
+        pin += c
+        if (pin.length == AppLock.PIN_LENGTH) {
+            if (lock.verify(pin)) onUnlock()
+            else {
+                pin = ""; fails++
+                if (fails >= 5) {
+                    fails = 0; blockedUntil = System.currentTimeMillis() + 30_000
+                    error = "Too many attempts. Wait 30 seconds."
+                } else error = "Wrong PIN"
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
+        Text("SpendPulse is locked", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (bio) {
+            Spacer(Modifier.height(20.dp))
+            BreathingFingerprint { promptBiometric(activity, onUnlock) }
+            Text("Touch to unlock", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        PinDots(pin.length)
+        Text(error ?: " ", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
+        PinPad(size = 62.dp, onDigit = ::digit) { pin = pin.dropLast(1) }
+    }
+}
+
+/** First-run setup, or Settings > Change PIN (allowSkip = false). */
+@Composable
+fun PinSetupScreen(lock: AppLock, activity: FragmentActivity, allowSkip: Boolean, onDone: () -> Unit) {
+    var stage by remember { mutableIntStateOf(0) } // 0 create, 1 confirm, 2 offer biometric
+    var first by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun digit(c: Char) {
+        if (pin.length >= AppLock.PIN_LENGTH) return
+        pin += c
+        if (pin.length < AppLock.PIN_LENGTH) return
+        if (stage == 0) { first = pin; pin = ""; stage = 1; error = null }
+        else if (pin == first) {
+            lock.setPin(pin); lock.onboarded = true
+            if (canUseBiometric(activity)) stage = 2 else onDone()
+        } else { pin = ""; stage = 0; first = ""; error = "PINs did not match. Start again." }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        if (stage < 2) {
+            Text(if (stage == 0) "Create a ${AppLock.PIN_LENGTH}-digit PIN" else "Confirm your PIN", style = MaterialTheme.typography.headlineSmall)
+            Text("It locks the app and protects your spending data.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(24.dp))
+            PinDots(pin.length)
+            Text(error ?: " ", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
+            PinPad(onDigit = ::digit) { pin = pin.dropLast(1) }
+            if (allowSkip && stage == 0) TextButton(onClick = { lock.onboarded = true; onDone() }) { Text("Skip for now") }
+        } else {
+            Icon(Icons.Filled.Fingerprint, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+            Text("Unlock with fingerprint or face?", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = { promptBiometric(activity) { lock.biometricEnabled = true; onDone() } }) { Text("Turn on") }
+            TextButton(onClick = onDone) { Text("Not now") }
+        }
+    }
+}
+
+/** Marigold fingerprint target with two rings breathing outward, the app's only looping motion. */
+@Composable
+fun BreathingFingerprint(onClick: () -> Unit) {
+    val ring = rememberInfiniteTransition(label = "ring")
+    Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+        listOf(0, 1300).forEach { offset ->
+            val t by ring.animateFloat(
+                initialValue = 0f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    tween(2600, easing = LinearEasing),
+                    initialStartOffset = StartOffset(offset)
+                ),
+                label = "pulse"
+            )
+            Box(
+                Modifier.size(96.dp)
+                    .graphicsLayer { scaleX = 1f + t * .45f; scaleY = 1f + t * .45f; alpha = (1f - t) * .6f }
+                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+            )
+        }
+        FilledIconButton(
+            onClick = onClick, modifier = Modifier.size(96.dp), shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) { Icon(Icons.Filled.Fingerprint, "Unlock with fingerprint", Modifier.size(54.dp)) }
+    }
+}
