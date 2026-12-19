@@ -14,18 +14,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Check the project is actually here
-        run: |
-          ls -la
-          test -f settings.gradle.kts || { echo "::error::No settings.gradle.kts at the repo root. Upload the contents of the SpendPulse folder, not the folder itself."; exit 1; }
-          test -d app || { echo "::error::No app/ folder at the repo root."; exit 1; }
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Show the SDK the runner already has
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          ls "$ANDROID_HOME/build-tools" || true
 
       - uses: gradle/actions/setup-gradle@v4
         with:
