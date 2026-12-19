@@ -853,13 +853,10 @@ fun CardsRow(vm: MainViewModel, onSeeTransactions: () -> Unit) {
             modifier = Modifier.padding(bottom = 10.dp)
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(cards) { i, c ->
-                BankCard(
-                    card = c,
-                    // offset so the first card never repeats the marigold hero above it
-                    accent = DonutColors[(i + 2) % DonutColors.size],
-                    selected = selected == c.key
-                ) { vm.toggleCard(c); onSeeTransactions() }
+            itemsIndexed(cards) { _, c ->
+                BankCard(card = c, selected = selected == c.key) {
+                    vm.toggleCard(c); onSeeTransactions()
+                }
             }
         }
     }

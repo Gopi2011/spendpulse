@@ -136,6 +136,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.sortedByDescending { it.amountPaise }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Declared before `search`, which combines it: Kotlin initialises properties in source order. */
+    val dayFilter = MutableStateFlow<Int?>(null)
+
     private data class Search(val q: String, val f: TxnFilter, val every: Boolean, val card: String?, val day: Int?)
 
     private val search = combine(query, filter, allTime, cardKey, dayFilter) { a ->
@@ -184,7 +187,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tapping a card shows only what went out of it. Tapping it again clears the filter. */
     /** Shows one day of the month on its own. */
-    val dayFilter = MutableStateFlow<Int?>(null)
     fun showDay(day: Int) { dayFilter.value = if (dayFilter.value == day) null else day; cardKey.value = null }
     fun clearDay() { dayFilter.value = null }
 
