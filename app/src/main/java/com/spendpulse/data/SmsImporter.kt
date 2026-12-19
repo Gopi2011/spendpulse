@@ -28,7 +28,7 @@ object SmsImporter {
                 val body = c.getString(2) ?: continue
                 val date = c.getLong(3)
                 if (!TxnParser.isBankSender(sender)) continue
-                val parsed = TxnParser.parse(body) ?: continue
+                val parsed = TxnParser.parse(body, sender) ?: continue
                 if (repo.ingest(parsed, Source.IMPORT, date, id)) added++
             }
         }

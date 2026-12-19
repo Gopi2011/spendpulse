@@ -10,10 +10,12 @@ class TxnRepository(
     private val dao: TxnDao,
     private val rules: RuleDao,
     private val budgetDao: BudgetDao,
+    private val personDao: PersonDao,
     private val onNew: (Txn) -> Unit = {}
 ) {
     val all = dao.all()
     val budgets = budgetDao.all()
+    val personLabels = personDao.all()
 
     companion object { const val WINDOW_MS = 2 * 60 * 1000L }
 
@@ -46,7 +48,8 @@ class TxnRepository(
         val t = Txn(
             amountPaise = p.amountPaise, isDebit = p.isDebit, merchant = p.merchant,
             account = p.account, utr = p.utr, timestamp = now,
-            category = Categorizer.categorize(p.merchant, ruleMap()), source = source, smsId = smsId
+            category = Categorizer.categorize(p.merchant, ruleMap()), source = source, smsId = smsId,
+            vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )
         val id = dao.insert(t)
         if (source != Source.IMPORT) onNew(t.copy(id = id)) // live alerts only, not history
@@ -76,6 +79,10 @@ class TxnRepository(
     suspend fun toggleExcluded(t: Txn) = dao.update(t.copy(excluded = !t.excluded))
 
     suspend fun setNote(t: Txn, note: String) = dao.update(t.copy(note = note))
+
+    /** Names whoever this payment went to. The name then stands for every payment to them. */
+    suspend fun namePerson(t: Txn, name: String) =
+        personDao.upsert(PersonLabel(t.vpa ?: t.merchant.lowercase(), name.trim()))
 
     /** Keeps your share only; the full bill is remembered so the split can be undone. */
     suspend fun split(t: Txn, ways: Int) {

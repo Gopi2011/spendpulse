@@ -23,3 +23,15 @@ fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
         }
     ).authenticate(info)
 }
+
+/** Which biometric hardware this phone actually has, so the lock screen can show the right mark. */
+enum class BioKind { FINGERPRINT, FACE }
+
+fun deviceBioKinds(ctx: Context): Set<BioKind> {
+    val pm = ctx.packageManager
+    val out = mutableSetOf<BioKind>()
+    if (pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT)) out += BioKind.FINGERPRINT
+    if (android.os.Build.VERSION.SDK_INT >= 29 &&
+        pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FACE)) out += BioKind.FACE
+    return out
+}

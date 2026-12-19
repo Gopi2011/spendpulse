@@ -18,6 +18,8 @@ import android.provider.Settings
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,18 +27,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spendpulse.data.CategoryStore
+import com.spendpulse.data.Instrument
+import com.spendpulse.data.SmsAlertFloor
 import com.spendpulse.data.Txn
 import com.spendpulse.parser.Categorizer
 import com.spendpulse.security.AppLock
@@ -125,8 +137,11 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         item { TrackingCard() }
+        item { SmallPaymentsNotice() }
+        item { NoteNudge(d, vm) }
         item { HeroBlock(d, budgets["Total"]) }
         item { StatsRow(d, budgets["Total"]) }
+        item { CardsRow(vm) { onTab(1) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onAddCash, Modifier.weight(1f)) { Text("＋ Add cash") }
@@ -134,10 +149,10 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
                 FilledTonalButton({ vm.export { shareCsv(ctx, it) } }, Modifier.weight(1f)) { Text("⇪ Export") }
             }
         }
-        item { CategoryDonut(d.byCategory, d.spent) }
+        item { MonthCalendar(d) { day -> vm.showDay(day); onTab(1) } }
+        item { CategoryRanked(d.byCategory, d.spent) { cat -> vm.query.value = cat; onTab(1) } }
+        item { PeopleCard(vm) }
         item { RecurringCard(vm) }
-        item { InsightsCard(d) }
-        item { DailyChart(d.daily) }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
             RecentCard(d.txns.take(5), subs.map { it.merchant }, { vm.selected.value = it }) { onTab(1) }
@@ -180,15 +195,7 @@ fun TxnLine(
             horizontalArrangement = Arrangement.spacedBy(13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    t.merchant.take(1).uppercase(), fontWeight = FontWeight.Bold,
-                    color = DonutColors[Categorizer.categories.indexOf(t.category).coerceAtLeast(0) % DonutColors.size]
-                )
-            }
+            MerchantMark(t.merchant)
             Column(Modifier.weight(1f)) {
                 Text(t.merchant, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -200,6 +207,14 @@ fun TxnLine(
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (t.note.isNotBlank()) Text(
+                    "\u201C" + t.note + "\u201D",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
             Text(
                 (if (t.isDebit) "\u2212" else "+") + rupees(t.amountPaise),
@@ -281,12 +296,73 @@ fun RecurringCard(vm: MainViewModel) {
     }
 }
 
+/**
+ * The payment that just landed, before you forget what it was for. UPI transfers to a person
+ * carry no merchant name, so a note is the only thing that will make sense of them later.
+ */
+@Composable
+fun NoteNudge(d: Dashboard, vm: MainViewModel) {
+    val target = remember(d.txns) {
+        d.txns.firstOrNull {
+            it.isDebit && it.note.isBlank() && !it.excluded &&
+                (it.isPerson || it.category == "Other") &&
+                System.currentTimeMillis() - it.timestamp < 48L * 60 * 60 * 1000
+        }
+    } ?: return
+    var note by remember(target.id) { mutableStateOf("") }
+    var done by remember(target.id) { mutableStateOf(false) }
+    if (done) return
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                rupees(target.amountPaise) + " to " + target.merchant,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "What was this for?",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                OutlinedTextField(
+                    note, { note = it }, Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                    placeholder = { Text("e.g. trip amount") }, singleLine = true
+                )
+                Button(
+                    {
+                        if (note.isNotBlank()) {
+                            vm.setNote(target, note)
+                            Categorizer.fromNote(note)?.let { hint ->
+                                val made = CategoryStore.add(hint)
+                                if (made != target.category) vm.setCategory(target, made, false)
+                            }
+                            done = true
+                        } else done = true
+                    },
+                    shape = CircleShape
+                ) { Text(if (note.isBlank()) "Skip" else "Save") }
+            }
+            if (note.isNotBlank()) Categorizer.fromNote(note)?.let { hint ->
+                Text(
+                    "Filing it under " + hint + ".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+    }
+}
+
 /** Tap any transaction: recategorize, add a note, split the bill, or leave it out of totals. */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: () -> Unit) {
     val subs by vm.recurring.collectAsStateWithLifecycle()
     var note by remember(t.id) { mutableStateOf(t.note) }
+    var personName by remember(t.id) { mutableStateOf("") }
     var askRule by remember(t.id) { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = { vm.setNote(t, note); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
@@ -309,19 +385,85 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
             }
 
             SheetLabel("Category")
+            val allCats by CategoryStore.all.collectAsState()
+            var adding by remember { mutableStateOf(false) }
+            var newCat by remember { mutableStateOf("") }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Categorizer.categories.forEach { c ->
+                allCats.forEach { c ->
                     FilterChip(
                         selected = c == t.category, shape = CircleShape, label = { Text(c) },
                         onClick = { if (c != t.category) askRule = c }
                     )
                 }
+                FilterChip(
+                    selected = adding, shape = CircleShape, label = { Text("+ New") },
+                    onClick = { adding = !adding }
+                )
+            }
+            if (adding) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        newCat, { newCat = it }, Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                        placeholder = { Text("Name it \u2014 Trip, Rent, Gifts\u2026") }, singleLine = true
+                    )
+                    Button(
+                        {
+                            val made = CategoryStore.add(newCat)
+                            if (made.isNotEmpty()) { newCat = ""; adding = false; if (made != t.category) askRule = made }
+                        },
+                        shape = CircleShape
+                    ) { Text("Add") }
+                }
+            }
+
+            if (t.isPerson) {
+                SheetLabel("Who is this?")
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        personName, { personName = it }, Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                        placeholder = { Text(t.vpa ?: t.merchant) }, singleLine = true
+                    )
+                    Button(
+                        { if (personName.isNotBlank()) vm.namePerson(t, personName) },
+                        shape = CircleShape
+                    ) { Text("Save") }
+                }
+                Text(
+                    "The name covers every payment to them, now and later.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
 
             SheetLabel("Note")
             OutlinedTextField(
                 note, { note = it }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
-                placeholder = { Text("What was this for?") }, singleLine = true
+                placeholder = { Text("What was this for? e.g. trip amount") }, singleLine = true
+            )
+
+            val hinted = Categorizer.fromNote(note)
+            if (hinted != null && !hinted.equals(t.category, true)) {
+                val fresh = allCats.none { it.equals(hinted, true) }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    { askRule = CategoryStore.add(hinted) },
+                    shape = CircleShape
+                ) { Text((if (fresh) "Create \u201C" else "Use \u201C") + hinted + "\u201D") }
+                Text(
+                    "Your note reads like " + hinted +
+                        (if (fresh) ", which you do not have yet." else "."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            Text(
+                "Notes are searchable in Activity.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
             )
 
             SheetLabel("Split the bill")
@@ -383,6 +525,17 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
             else MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth)
         }
         item {
+            val card by vm.cardKey.collectAsStateWithLifecycle()
+            card?.let {
+                val parts = it.split("|")
+                AssistChip(
+                    onClick = { vm.clearCard() },
+                    label = { Text(parts[0] + (parts.getOrNull(1)?.takeIf { d4 -> d4 != "-" }?.let { d4 -> "  ••$d4" } ?: "") + "   ✕") },
+                    shape = CircleShape
+                )
+            }
+        }
+        item {
             OutlinedTextField(
                 query, { vm.query.value = it }, Modifier.fillMaxWidth(), shape = CircleShape,
                 placeholder = { Text("Search name, category or note") }, singleLine = true
@@ -424,7 +577,7 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
 @Composable
 fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel) {
     var editing by remember { mutableStateOf<String?>(null) }
-    val keys = listOf("Total") + Categorizer.categories
+    val keys = listOf("Total") + CategoryStore.all.collectAsState().value
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         items(keys) { key ->
@@ -480,6 +633,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
     var scanMsg by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
+        item { AlertFloorCard(vm) }
         item { Text("Security", style = MaterialTheme.typography.titleMedium) }
         item {
             Card(Modifier.fillMaxWidth()) {
@@ -496,6 +650,29 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                                 if (on) promptBiometric(activity) { lock.biometricEnabled = true; bio = true }
                                 else { lock.biometricEnabled = false; bio = false }
                             }
+                        )
+                    }
+                    if (bio) {
+                        var kindKey by remember { mutableStateOf(lock.biometricKind ?: "fp") }
+                        Spacer(Modifier.height(10.dp))
+                        Text("Show on the lock screen", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("face" to "Face", "fp" to "Fingerprint").forEach { (key, label) ->
+                                FilterChip(
+                                    selected = kindKey == key,
+                                    onClick = { lock.biometricKind = key; kindKey = key },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Text(
+                            "Your phone decides which it can actually do. SpendPulse asks for whichever " +
+                                "you pick here and falls back to the PIN.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
                         )
                     }
                     TextButton(onClick = onChangePin) { Text(if (lock.hasPin) "Change PIN" else "Set a PIN") }
@@ -520,13 +697,35 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                         }
                     }) { Text("Scan old messages (last 90 days)") }
                     scanMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp)) }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Show merchant icons")
+                            Text(
+                                "Fetches each shop's own icon. This is the only thing SpendPulse " +
+                                    "sends over the internet, and only the shop's web address is sent. " +
+                                    "Turn it off to keep the app fully offline.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = MerchantIcons.enabled,
+                            onCheckedChange = { MerchantIcons.set(ctx, it) }
+                        )
+                    }
                     TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
                         Text("UPI notification access")
                     }
                 }
             }
         }
-        item { Text("Your transactions stay on this device. SpendPulse does not upload them.", style = MaterialTheme.typography.bodySmall) }
+        item {
+            Text(
+                "Your transactions stay on this device. SpendPulse does not upload them.\n" +
+                    "Deleting a bank message from your inbox does not remove the expense: it was saved when the alert arrived.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 
@@ -579,6 +778,267 @@ fun TrackingCard() {
             if (!listener) TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }) { Text("Allow UPI notification access") }
+        }
+    }
+}
+
+/**
+ * Money sent to people rather than shops, as a bar per person. Tapping a bar opens Activity
+ * filtered to that person, which is the detail view.
+ */
+@Composable
+fun PeopleCard(vm: MainViewModel) {
+    val people by vm.people.collectAsStateWithLifecycle()
+    if (people.isEmpty()) return
+    val biggest = people.first().totalPaise.coerceAtLeast(1)
+    val total = people.sumOf { it.totalPaise }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Sent to people", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(rupees(total), fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(14.dp))
+            people.take(6).forEachIndexed { i, p ->
+                val width = grow((p.totalPaise.toFloat() / biggest).coerceIn(0.04f, 1f), 700, i * 70)
+                Column(
+                    Modifier.fillMaxWidth().clickable { vm.showPerson(p) }.padding(vertical = 7.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        Text(p.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                        Text(rupees(p.totalPaise), fontWeight = FontWeight.SemiBold)
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(10.dp).padding(top = 4.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(width).fillMaxHeight()
+                                .background(DonutColors[i % DonutColors.size], CircleShape)
+                        )
+                    }
+                    Text(
+                        if (p.count == 1) "1 payment" else "${p.count} payments",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+            }
+            Text(
+                "Tap anyone to see every payment",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+/**
+ * One card per bank account, laid out like the plastic itself so three accounts are told
+ * apart at a glance. Tapping one filters every list to it; tapping it again clears that.
+ */
+@Composable
+fun CardsRow(vm: MainViewModel, onSeeTransactions: () -> Unit) {
+    val cards by vm.cards.collectAsStateWithLifecycle()
+    val selected by vm.cardKey.collectAsStateWithLifecycle()
+    if (cards.isEmpty()) return
+
+    Column {
+        Text(
+            "Your accounts", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(cards) { i, c ->
+                BankCard(
+                    card = c,
+                    // offset so the first card never repeats the marigold hero above it
+                    accent = DonutColors[(i + 2) % DonutColors.size],
+                    selected = selected == c.key
+                ) { vm.toggleCard(c); onSeeTransactions() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankCard(card: CardAccount, selected: Boolean, onClick: () -> Unit) {
+    val accent = bankColor(card.bank)
+    val onAccent = onBankColor(accent)
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = accent,
+        contentColor = onAccent,
+        border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null,
+        modifier = Modifier.width(252.dp).height(158.dp).clickable { onClick() }
+    ) {
+        Box {
+            // A tonal disc for depth, drawn in the card's own ink. The Surface clips it.
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(
+                    onAccent.copy(alpha = .09f),
+                    radius = 86.dp.toPx(),
+                    center = Offset(size.width + 20.dp.toPx(), -24.dp.toPx())
+                )
+            }
+            Column(Modifier.padding(horizontal = 17.dp, vertical = 16.dp), Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
+                    Text(card.bank, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(card.instrument.label, style = MaterialTheme.typography.labelMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EmvChip(onAccent)
+                    ContactlessMark(onAccent)
+                }
+                Text(
+                    card.last4?.let { "•••• •••• •••• $it" } ?: "No card number in the alert",
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp
+                )
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
+                    Column {
+                        Text("Spent this month", style = MaterialTheme.typography.labelMedium)
+                        Text(rupees(card.spentPaise), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Text(
+                        if (card.count == 1) "1 payment" else "${card.count} payments",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The gold square every card carries. Generic card furniture, not any bank's artwork. */
+@Composable
+private fun EmvChip(@Suppress("UNUSED_PARAMETER") tint: Color) {
+    Box(Modifier.size(34.dp, 26.dp).background(ChipGold, RoundedCornerShape(5.dp))) {
+        Canvas(Modifier.fillMaxSize()) {
+            val ink = ChipGoldInk
+            val w = 1.4.dp.toPx()
+            drawLine(ink, Offset(size.width * .37f, 0f), Offset(size.width * .37f, size.height), w)
+            drawLine(ink, Offset(size.width * .63f, 0f), Offset(size.width * .63f, size.height), w)
+            drawLine(ink, Offset(0f, size.height * .33f), Offset(size.width, size.height * .33f), w)
+            drawLine(ink, Offset(0f, size.height * .67f), Offset(size.width, size.height * .67f), w)
+        }
+    }
+}
+
+/** The contactless arcs. */
+@Composable
+private fun ContactlessMark(tint: Color) {
+    Canvas(Modifier.size(17.dp, 22.dp)) {
+        val stroke = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        listOf(.30f, .46f, .62f).forEach { f ->
+            val r = size.height * f
+            drawArc(
+                color = tint.copy(alpha = .6f), startAngle = -50f, sweepAngle = 100f, useCenter = false,
+                topLeft = Offset(-r * .5f, size.height / 2 - r),
+                size = Size(r * 2, r * 2), style = stroke
+            )
+        }
+    }
+}
+
+/**
+ * The merchant's own icon where we can fetch one, and the coloured initial everywhere else.
+ * The initial also stands in while the icon loads and whenever it fails, so a row never
+ * sits empty and the list does not jump about.
+ */
+@Composable
+fun MerchantMark(merchant: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    val mark = merchantColor(merchant)
+    val url = merchantIconUrl(merchant)
+    val letter: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(merchant.take(1).uppercase(), fontWeight = FontWeight.Bold, color = mark)
+        }
+    }
+    Box(
+        Modifier.size(size).background(mark.copy(alpha = .18f), RoundedCornerShape(13.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (url == null) letter()
+        else coil.compose.SubcomposeAsyncImage(
+            model = url,
+            contentDescription = merchant,
+            modifier = Modifier.size(size * 0.6f).clip(RoundedCornerShape(7.dp)),
+            loading = { letter() },
+            error = { letter() }
+        )
+    }
+}
+
+/**
+ * Small payments are the gap the January 2027 rule opens up. Banks only have to text above
+ * Rs 500, so without the notification listener a chai or an auto fare leaves no trace at all.
+ * The warning only appears when the listener is off, because that is the only time it is true.
+ */
+@Composable
+fun SmallPaymentsNotice() {
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
+    val listening = remember(tick) {
+        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    }
+    if (listening) return
+
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Text(
+                if (SmsAlertFloor.inForce()) "Payments under ₹500 are going unrecorded"
+                else "Payments under ₹500 stop being texted on 1 January",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                "Banks only have to send an SMS for amounts above ₹500. Most have stopped below " +
+                    "that, so SpendPulse needs UPI notification access to catch small payments.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            TextButton(onClick = {
+                ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }) { Text("Turn on notification access") }
+        }
+    }
+}
+
+/** What each of your banks will and will not text you about. */
+@Composable
+fun AlertFloorCard(vm: MainViewModel) {
+    val cards by vm.cards.collectAsStateWithLifecycle()
+    if (cards.isEmpty()) return
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(
+                "SMS from 1 January 2027", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            cards.forEach { c ->
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text(c.bank, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "above " + rupees(SmsAlertFloor.forBank(c.bank)) + " only",
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Text(
+                "Anything at or below those amounts arrives through UPI notifications instead, " +
+                    "or on your statement at the end of the month.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

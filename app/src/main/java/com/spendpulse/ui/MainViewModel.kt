@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spendpulse.SpendApp
+import com.spendpulse.data.Instrument
 import com.spendpulse.data.SmsImporter
 import com.spendpulse.data.Txn
 import kotlinx.coroutines.flow.*
@@ -23,9 +24,30 @@ data class Dashboard(
     val elapsedDays: Int = 1,
     val daysLeft: Int = 1,
     val noSpendDays: Int = 0,
+    val firstWeekdayMon: Int = 0,   // 0 = the month starts on a Monday
+    val isCurrentMonth: Boolean = true,
+    val today: Int = 1,
     val byCategory: List<Pair<String, Long>> = emptyList(),
     val topMerchants: List<Pair<String, Long>> = emptyList(),
     val txns: List<Txn> = emptyList()
+)
+
+/** One bank account or card, with what went out of it this month. */
+data class CardAccount(
+    val key: String,
+    val bank: String,
+    val last4: String?,
+    val instrument: Instrument,
+    val spentPaise: Long,
+    val count: Int
+)
+
+/** Money sent to one person this month: their key, what to call them, and the payments. */
+data class PersonSpend(
+    val key: String,
+    val name: String,
+    val totalPaise: Long,
+    val count: Int
 )
 
 /** A merchant that charges about the same amount in three or more separate months. */
@@ -54,6 +76,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(TxnFilter.ALL)
     val allTime = MutableStateFlow(false)
+    val cardKey = MutableStateFlow<String?>(null)   // one bank account or card, or all of them
     val selected = MutableStateFlow<Long?>(null)   // id of the transaction shown in the detail sheet
 
     val state = combine(repo.all, offset) { list, off ->
@@ -82,6 +105,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             elapsedDays = elapsed.coerceAtLeast(1),
             daysLeft = if (thisMonth) (len - today + 1).coerceAtLeast(1) else 1,
             noSpendDays = (0 until elapsed).count { daily[it] == 0L },
+            firstWeekdayMon = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7,
+            isCurrentMonth = thisMonth,
+            today = today,
             byCategory = spent.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.amountPaise } }.sortedByDescending { it.second },
             topMerchants = spent.groupBy { it.merchant }.map { (m, l) -> m to l.sumOf { it.amountPaise } }.sortedByDescending { it.second }.take(5),
             txns = month
@@ -110,16 +136,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.sortedByDescending { it.amountPaise }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val visible = combine(repo.all, state, query, filter, allTime) { all, d, q, f, every ->
+    private data class Search(val q: String, val f: TxnFilter, val every: Boolean, val card: String?, val day: Int?)
+
+    private val search = combine(query, filter, allTime, cardKey, dayFilter) { a ->
+        Search(a[0] as String, a[1] as TxnFilter, a[2] as Boolean, a[3] as String?, a[4] as Int?)
+    }
+
+    val visible = combine(repo.all, state, search, repo.personLabels) { all, d, s, labels ->
+        val (q, f, every, card, day) = s
+        val named = labels.associate { it.key to it.name }
         (if (every) all else d.txns).filter { t ->
-            (q.isBlank() || t.merchant.contains(q, true) || t.category.contains(q, true) || t.note.contains(q, true)) &&
-                when (f) { TxnFilter.ALL -> true; TxnFilter.SPENT -> t.isDebit; TxnFilter.INCOME -> !t.isDebit }
+            if (card != null && cardKeyOf(t) != card) return@filter false
+            if (day != null && dayOf(t.timestamp) != day) return@filter false
+            // A name the user gave a payee counts as searchable text, so "Amma" finds
+            // payments whose alert only ever said 9876543210@ybl.
+            val label = named[t.vpa ?: t.merchant.lowercase()].orEmpty()
+            val matches = q.isBlank() || t.merchant.contains(q, true) || t.category.contains(q, true) ||
+                t.note.contains(q, true) || t.vpa?.contains(q, true) == true || label.contains(q, true)
+            matches && when (f) { TxnFilter.ALL -> true; TxnFilter.SPENT -> t.isDebit; TxnFilter.INCOME -> !t.isDebit }
         }.sortedByDescending { it.timestamp }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** The transaction behind the detail sheet, kept live so edits show immediately. */
     val sheetTxn = combine(repo.all, selected) { all, id -> all.firstOrNull { it.id == id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Groups a transaction onto its account card. Bank plus last four is enough to be unique. */
+    private fun cardKeyOf(t: Txn) = (t.bank ?: "Other") + "|" + (t.account ?: "-")
+
+    /** One card per account seen this month, biggest spender first. */
+    val cards = state.map { d ->
+        d.txns.filter { it.isDebit && !it.excluded && (it.bank != null || it.account != null) }
+            .groupBy { cardKeyOf(it) }
+            .map { (key, list) ->
+                CardAccount(
+                    key = key,
+                    bank = list.first().bank ?: "Other",
+                    last4 = list.firstNotNullOfOrNull { it.account },
+                    // the same account can be worded both ways; go with whichever appears most
+                    instrument = list.groupingBy { it.instrument }.eachCount().maxByOrNull { it.value }!!.key,
+                    spentPaise = list.sumOf { it.amountPaise },
+                    count = list.size
+                )
+            }
+            .sortedByDescending { it.spentPaise }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Tapping a card shows only what went out of it. Tapping it again clears the filter. */
+    /** Shows one day of the month on its own. */
+    val dayFilter = MutableStateFlow<Int?>(null)
+    fun showDay(day: Int) { dayFilter.value = if (dayFilter.value == day) null else day; cardKey.value = null }
+    fun clearDay() { dayFilter.value = null }
+
+    fun toggleCard(c: CardAccount) { cardKey.value = if (cardKey.value == c.key) null else c.key }
+    fun clearCard() { cardKey.value = null }
+
+    /**
+     * Payments to people, newest month first, biggest first. Keyed by UPI handle where there is
+     * one so the same person stays one row even when the alert spells their name differently.
+     */
+    val people = combine(state, repo.personLabels) { d, labels ->
+        val named = labels.associate { it.key to it.name }
+        d.txns.filter { it.isDebit && !it.excluded && it.isPerson }
+            .groupBy { it.vpa ?: it.merchant.lowercase() }
+            .map { (key, list) ->
+                PersonSpend(
+                    key = key,
+                    name = named[key] ?: list.first().merchant.ifBlank { key },
+                    totalPaise = list.sumOf { it.amountPaise },
+                    count = list.size
+                )
+            }
+            .sortedByDescending { it.totalPaise }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun namePerson(t: Txn, name: String) = viewModelScope.launch { repo.namePerson(t, name) }
+
+    /** Opens Activity showing just this person's payments. */
+    fun showPerson(p: PersonSpend) { query.value = p.name; filter.value = TxnFilter.SPENT }
 
     fun prevMonth() { offset.value -= 1 }
     fun nextMonth() { if (offset.value < 0) offset.value += 1 }

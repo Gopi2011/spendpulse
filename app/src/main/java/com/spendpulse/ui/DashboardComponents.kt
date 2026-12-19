@@ -3,6 +3,10 @@ package com.spendpulse.ui
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,77 +115,6 @@ private fun SparkLine(daily: List<Long>, color: androidx.compose.ui.graphics.Col
 }
 
 @Composable
-fun CategoryDonut(byCategory: List<Pair<String, Long>>, total: Long) {
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val p = grow(1f, 950)
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp)) {
-            Text("Where it went", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val w = 18.dp.toPx()
-                        val tl = Offset(w / 2, w / 2)
-                        val sz = Size(size.width - w, size.height - w)
-                        drawArc(track, 0f, 360f, false, tl, sz, style = Stroke(w))
-                        var start = -90f
-                        byCategory.forEachIndexed { i, (_, v) ->
-                            val sweep = if (total > 0) 360f * v / total else 0f
-                            drawArc(
-                                DonutColors[i % DonutColors.size], start, (sweep - 4f).coerceAtLeast(1f) * p,
-                                false, tl, sz, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                            )
-                            start += sweep
-                        }
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    if (byCategory.isEmpty()) Text("Nothing spent yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    byCategory.forEachIndexed { i, (c, v) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(9.dp).background(DonutColors[i % DonutColors.size], RoundedCornerShape(3.dp)))
-                            Spacer(Modifier.width(9.dp))
-                            Text(c, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                            Text("${if (total > 0) v * 100 / total else 0}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DailyChart(daily: List<Long>) {
-    if (daily.isEmpty()) return
-    val max = (daily.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val bar = MaterialTheme.colorScheme.secondary
-    val peak = MaterialTheme.colorScheme.primary
-    val p = grow(1f, 800)
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp)) {
-            Text("Day by day", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth().height(104.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
-                daily.forEach { v ->
-                    val frac = (v.toFloat() / max).coerceAtLeast(0.03f) * p
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight(frac.coerceAtLeast(0.03f))
-                            .background(if (v == max && v > 0) peak else bar, RoundedCornerShape(4.dp, 4.dp, 2.dp, 2.dp))
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 9.dp), Arrangement.SpaceBetween) {
-                Text("1", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Peak ${rupees(max)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${daily.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
 fun TopMerchants(items: List<Pair<String, Long>>) {
     if (items.isEmpty()) return
     Card(Modifier.fillMaxWidth()) {
@@ -197,26 +130,154 @@ fun TopMerchants(items: List<Pair<String, Long>>) {
     }
 }
 
+
+/**
+ * The month as a calendar rather than 31 thin bars. A grid shows weekends, quiet stretches and
+ * the one bad day at a glance, which a row of bars never did, and it takes less room.
+ */
 @Composable
-fun InsightsCard(d: Dashboard) {
-    if (d.spent <= 0) return
-    val elapsed = if (d.canGoNext) d.daily.size else java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
-    val avg = d.spent / elapsed.coerceAtLeast(1)
-    val biggest = d.txns.filter { it.isDebit && !it.excluded }.maxByOrNull { it.amountPaise }
+fun MonthCalendar(d: Dashboard, onDay: (Int) -> Unit) {
+    if (d.daily.isEmpty()) return
+    val max = (d.daily.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val iris = MaterialTheme.colorScheme.secondary
+    val peakColor = MaterialTheme.colorScheme.primary
+    val empty = MaterialTheme.colorScheme.surfaceVariant
+
+    val cells = List(d.firstWeekdayMon) { 0 } + (1..d.daily.size).toList()
+    val weeks = cells.chunked(7)
+
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Insights", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            InsightRow("Average a day", rupees(avg))
-            if (!d.canGoNext) InsightRow("On track for", rupees(avg * d.daily.size))
-            biggest?.let { InsightRow("Biggest hit", "${it.merchant} ${rupees(it.amountPaise)}") }
+        Column(Modifier.padding(18.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Every day this month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Peak ${rupees(max)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth()) {
+                listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                    Text(
+                        it, Modifier.weight(1f), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            weeks.forEach { week ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), Arrangement.spacedBy(5.dp)) {
+                    (0 until 7).forEach { i ->
+                        val day = week.getOrNull(i) ?: 0
+                        if (day == 0) Spacer(Modifier.weight(1f).aspectRatio(1f))
+                        else {
+                            val spent = d.daily[day - 1]
+                            val ahead = d.isCurrentMonth && day > d.today
+                            val isPeak = spent == max && spent > 0L
+                            val fill = when {
+                                ahead -> Color.Transparent
+                                isPeak -> peakColor
+                                spent == 0L -> empty
+                                else -> iris.copy(alpha = (0.22f + 0.78f * (spent.toFloat() / max)).coerceIn(0.22f, 1f))
+                            }
+                            Box(
+                                Modifier.weight(1f).aspectRatio(1f)
+                                    .background(fill, RoundedCornerShape(10.dp))
+                                    .then(
+                                        if (d.isCurrentMonth && day == d.today)
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(10.dp))
+                                        else Modifier
+                                    )
+                                    .clickable(enabled = !ahead) { onDay(day) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    day.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        ahead -> MaterialTheme.colorScheme.outline
+                                        isPeak -> MaterialTheme.colorScheme.onPrimary
+                                        spent.toFloat() / max > 0.55f -> Color.White
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+                val elapsed = if (d.isCurrentMonth) d.today else d.daily.size
+                MiniStat("A day", rupees(d.spent / elapsed.coerceAtLeast(1)), Modifier.weight(1f))
+                MiniStat("Nothing spent", "${d.noSpendDays} days", Modifier.weight(1f))
+                if (d.isCurrentMonth)
+                    MiniStat("On track for", rupees(d.spent / elapsed.coerceAtLeast(1) * d.daily.size), Modifier.weight(1f))
+            }
+            Text(
+                "Tap a day to see what went out", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun InsightRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Bold)
+private fun MiniStat(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/**
+ * Categories as a ranked list with one proportion strip on top. Easier to compare than a pie,
+ * and the rows carry the amounts, so no separate legend is needed.
+ */
+@Composable
+fun CategoryRanked(byCategory: List<Pair<String, Long>>, total: Long, onPick: (String) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) {
+            Text("Where it went", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().height(12.dp), Arrangement.spacedBy(3.dp)) {
+                if (byCategory.isEmpty())
+                    Box(Modifier.weight(1f).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(3.dp)))
+                byCategory.forEachIndexed { i, (_, v) ->
+                    Box(
+                        Modifier.weight((v.toFloat() / total.coerceAtLeast(1)).coerceAtLeast(0.02f))
+                            .fillMaxHeight()
+                            .background(DonutColors[i % DonutColors.size], RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+            if (byCategory.isEmpty())
+                Text("Nothing spent yet", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+            byCategory.forEachIndexed { i, (name, v) ->
+                val share = if (total > 0) v.toFloat() / total else 0f
+                val width = grow(share, 750, i * 70)
+                Column(Modifier.fillMaxWidth().clickable { onPick(name) }.padding(vertical = 9.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).background(DonutColors[i % DonutColors.size], RoundedCornerShape(3.dp)))
+                            Spacer(Modifier.width(9.dp))
+                            Text(name)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(rupees(v), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(7.dp))
+                            Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(8.dp).padding(top = 0.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(99.dp))
+                    ) {
+                        Box(Modifier.fillMaxWidth(width).fillMaxHeight()
+                            .background(DonutColors[i % DonutColors.size], RoundedCornerShape(99.dp)))
+                    }
+                }
+            }
+        }
     }
 }

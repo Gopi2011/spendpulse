@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spendpulse.CrashLog
 import com.spendpulse.SpendApp
+import com.spendpulse.data.CategoryStore
 import com.spendpulse.data.SmsImporter
 import com.spendpulse.receiver.SpendNotificationListener
 import com.spendpulse.security.AppLock
@@ -57,6 +58,7 @@ class MainActivity : FragmentActivity() {
         }
 
         MerchantIcons.load(applicationContext)
+        CategoryStore.load(applicationContext)
         lock = AppLock(applicationContext)
         onboarded = lock.onboarded
         locked = lock.hasPin

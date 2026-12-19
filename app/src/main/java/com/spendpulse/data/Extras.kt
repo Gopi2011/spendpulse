@@ -11,6 +11,16 @@ data class CategoryRule(@PrimaryKey val keyword: String, val category: String)
 @Entity(tableName = "budgets")
 data class Budget(@PrimaryKey val category: String, val limitPaise: Long)
 
+/** A name the user typed for someone they pay, so "9876543210@ybl" can read "Amma". */
+@Entity(tableName = "person_labels")
+data class PersonLabel(@PrimaryKey val key: String, val name: String)
+
+@Dao
+interface PersonDao {
+    @Query("SELECT * FROM person_labels") fun all(): Flow<List<PersonLabel>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(l: PersonLabel)
+}
+
 @Dao
 interface RuleDao {
     @Query("SELECT * FROM category_rules") suspend fun all(): List<CategoryRule>

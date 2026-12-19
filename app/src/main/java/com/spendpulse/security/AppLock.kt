@@ -18,6 +18,10 @@ class AppLock(ctx: Context) {
     var biometricEnabled: Boolean
         get() = p.getBoolean("bio", false)
         set(v) { p.edit().putBoolean("bio", v).apply() }
+    /** "fp" or "face" — which mark the lock screen shows. Null until the user or the device decides. */
+    var biometricKind: String?
+        get() = p.getString("biokind", null)
+        set(v) { p.edit().putString("biokind", v).apply() }
 
     fun setPin(pin: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }

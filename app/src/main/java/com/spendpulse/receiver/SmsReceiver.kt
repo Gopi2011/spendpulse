@@ -18,7 +18,7 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = msgs.firstOrNull()?.originatingAddress
         if (!TxnParser.isBankSender(sender)) return          // ignore personal chats
         val body = msgs.joinToString("") { it.messageBody ?: "" }
-        val parsed = TxnParser.parse(body) ?: return
+        val parsed = TxnParser.parse(body, sender) ?: return
 
         val pending = goAsync()
         val repo = (context.applicationContext as SpendApp).repo

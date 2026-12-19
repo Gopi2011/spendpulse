@@ -32,6 +32,19 @@ and the lock screen fingerprint breathes. All of it is skipped when the system a
 - Safe-to-spend-a-day and no-spend-day counts on Home
 - Search across all months, not just the one on screen
 
+## Accounts and cards
+Each SMS carries its bank in the sender ID (VM-HDFCBK) and says whether it was an account,
+a debit card or a credit card. Home shows one card per account with the month's spend on it;
+tapping a card filters every list to it. Notification-sourced payments have no bank, so they
+group under "Other".
+
+## Merchant icons
+Known merchants show their own icon, fetched from an icon service at display time and cached by
+Coil; nothing is bundled with the app. Only the merchant's domain is ever sent, only for the
+merchants in `MerchantIcon.kt`, and never for payments to people or unrecognised shops. The
+switch is in Settings; turning it off makes the app fully offline again. The coloured initial
+stands in while an icon loads and whenever one fails.
+
 ## Next
 Statement PDF/CSV import, OEM battery onboarding, SQLCipher encrypted DB, WorkManager budget notifications,
 real Room migrations (v2 currently uses destructive migration), Play Store SMS permission declaration.

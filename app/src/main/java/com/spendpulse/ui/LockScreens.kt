@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +21,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.spendpulse.security.AppLock
+import com.spendpulse.security.BioKind
 import com.spendpulse.security.canUseBiometric
+import com.spendpulse.security.deviceBioKinds
 import com.spendpulse.security.promptBiometric
 
 @Composable
@@ -62,6 +66,13 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
     var fails by remember { mutableIntStateOf(0) }
     var blockedUntil by remember { mutableLongStateOf(0L) }
     val bio = lock.biometricEnabled && canUseBiometric(activity)
+    var kindKey by remember { mutableStateOf(lock.biometricKind) }
+    val have = remember { deviceBioKinds(activity) }
+    val kind = when (kindKey) {
+        "face" -> BioKind.FACE
+        "fp" -> BioKind.FINGERPRINT
+        else -> if (BioKind.FINGERPRINT in have || have.isEmpty()) BioKind.FINGERPRINT else BioKind.FACE
+    }
 
     LaunchedEffect(Unit) { if (bio) promptBiometric(activity, onUnlock) }
 
@@ -89,9 +100,21 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (bio) {
             Spacer(Modifier.height(20.dp))
-            BreathingFingerprint { promptBiometric(activity, onUnlock) }
-            Text("Touch to unlock", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            BreathingBiometric(kind) { promptBiometric(activity, onUnlock) }
+            Text(
+                if (kind == BioKind.FACE) "Look at your phone to unlock" else "Touch to unlock",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)
+            )
+            TextButton(onClick = {
+                val next = if (kind == BioKind.FACE) "fp" else "face"
+                lock.biometricKind = next; kindKey = next
+            }) {
+                Text(
+                    if (kind == BioKind.FACE) "Use fingerprint instead" else "Use face unlock instead",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
         Spacer(Modifier.height(16.dp))
         PinDots(pin.length)
@@ -132,7 +155,10 @@ fun PinSetupScreen(lock: AppLock, activity: FragmentActivity, allowSkip: Boolean
             PinPad(onDigit = ::digit) { pin = pin.dropLast(1) }
             if (allowSkip && stage == 0) TextButton(onClick = { lock.onboarded = true; onDone() }) { Text("Skip for now") }
         } else {
-            Icon(Icons.Filled.Fingerprint, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Filled.Fingerprint, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(FaceUnlockMark, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             Text("Unlock with fingerprint or face?", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(16.dp))
             Button(onClick = { promptBiometric(activity) { lock.biometricEnabled = true; onDone() } }) { Text("Turn on") }
@@ -141,13 +167,18 @@ fun PinSetupScreen(lock: AppLock, activity: FragmentActivity, allowSkip: Boolean
     }
 }
 
-/** Marigold fingerprint target with two rings breathing outward, the app's only looping motion. */
+/** Marigold unlock target: a circle with breathing rings for a fingerprint, a rounded
+ *  square with a sweeping scan line for a face. The app's only looping motion. */
 @Composable
-fun BreathingFingerprint(onClick: () -> Unit) {
-    val ring = rememberInfiniteTransition(label = "ring")
-    Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+fun BreathingBiometric(kind: BioKind, onClick: () -> Unit) {
+    val face = kind == BioKind.FACE
+    val shape = if (face) RoundedCornerShape(34.dp) else CircleShape
+    val target = if (face) 112.dp else 96.dp
+    val loop = rememberInfiniteTransition(label = "bio")
+
+    Box(Modifier.size(146.dp), contentAlignment = Alignment.Center) {
         listOf(0, 1300).forEach { offset ->
-            val t by ring.animateFloat(
+            val t by loop.animateFloat(
                 initialValue = 0f, targetValue = 1f,
                 animationSpec = infiniteRepeatable(
                     tween(2600, easing = LinearEasing),
@@ -156,17 +187,40 @@ fun BreathingFingerprint(onClick: () -> Unit) {
                 label = "pulse"
             )
             Box(
-                Modifier.size(96.dp)
+                Modifier.size(target)
                     .graphicsLayer { scaleX = 1f + t * .45f; scaleY = 1f + t * .45f; alpha = (1f - t) * .6f }
-                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.primary, shape)
             )
         }
         FilledIconButton(
-            onClick = onClick, modifier = Modifier.size(96.dp), shape = CircleShape,
+            onClick = onClick, modifier = Modifier.size(target), shape = shape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
-        ) { Icon(Icons.Filled.Fingerprint, "Unlock with fingerprint", Modifier.size(54.dp)) }
+        ) {
+            if (face) {
+                Box(Modifier.fillMaxSize().clip(shape), contentAlignment = Alignment.Center) {
+                    Icon(FaceUnlockMark, "Unlock with face", Modifier.size(58.dp))
+                    val scan by loop.animateFloat(
+                        initialValue = 0f, targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            tween(2400, easing = FastOutSlowInEasing), RepeatMode.Restart
+                        ),
+                        label = "scan"
+                    )
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
+                            .graphicsLayer {
+                                translationY = (scan * 2f - 1f) * 38.dp.toPx()
+                                alpha = if (scan < .12f || scan > .88f) 0f else .5f
+                            }
+                            .background(MaterialTheme.colorScheme.onPrimary, RoundedCornerShape(2.dp))
+                    )
+                }
+            } else {
+                Icon(Icons.Filled.Fingerprint, "Unlock with fingerprint", Modifier.size(54.dp))
+            }
+        }
     }
 }
