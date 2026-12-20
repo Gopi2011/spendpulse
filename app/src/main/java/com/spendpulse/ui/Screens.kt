@@ -1025,13 +1025,16 @@ fun TrackingCard() {
     }
     // First run: open the picture guide by itself once. Afterwards it is a button away.
     var guide by remember { mutableStateOf(!SetupGuideSeen.get(ctx)) }
+    // Counted as seen the moment it opens. Leaving for Settings can end the app before the
+    // guide is closed, and it was then offered again on every start.
+    LaunchedEffect(Unit) { SetupGuideSeen.set(ctx) }
     if (guide) SetupGuide { SetupGuideSeen.set(ctx); guide = false }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text("Finish setup for automatic tracking", style = MaterialTheme.typography.titleSmall)
             // Says which one is still off, so a permission that was granted is visibly ticked.
-            AccessLine("Bank SMS access", sms)
-            AccessLine("UPI notification access", listener)
+            AccessLine("Bank SMS access", sms, if (sms) "" else Access.smsDetail(ctx))
+            AccessLine("UPI notification access", listener, if (listener) "" else Access.notificationsDetail(ctx))
             Button({ guide = true }, Modifier.padding(top = 8.dp), shape = CircleShape) { Text("Show me how, step by step") }
             if (!sms) TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
@@ -1053,9 +1056,10 @@ fun TrackingCard() {
 }
 
 @Composable
-private fun AccessLine(label: String, on: Boolean) {
+private fun AccessLine(label: String, on: Boolean, detail: String = "") {
     Text(
-        (if (on) "\u2713 " else "\u2717 ") + label + (if (on) " is on" else " is still off"),
+        (if (on) "\u2713 " else "\u2717 ") + label + (if (on) " is on" else " is still off") +
+            (if (detail.isNotEmpty()) " ($detail)" else ""),
         style = MaterialTheme.typography.bodySmall,
         color = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(top = 4.dp)

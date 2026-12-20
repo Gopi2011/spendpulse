@@ -19,6 +19,28 @@ object Access {
     fun sms(ctx: Context): Boolean =
         granted(ctx, Manifest.permission.RECEIVE_SMS) && granted(ctx, Manifest.permission.READ_SMS)
 
+    /** Which half of the SMS permission is missing, for the home card: "receive on, read off". */
+    fun smsDetail(ctx: Context): String =
+        "receive " + onOff(granted(ctx, Manifest.permission.RECEIVE_SMS)) +
+            ", read " + onOff(granted(ctx, Manifest.permission.READ_SMS))
+
+    /** What each of the two notification-access checks answers, for the home card. */
+    fun notificationsDetail(ctx: Context): String {
+        var system = "n/a"
+        if (Build.VERSION.SDK_INT >= 27) {
+            system = try {
+                val nm = ctx.getSystemService(NotificationManager::class.java)
+                onOff(nm != null && nm.isNotificationListenerAccessGranted(ComponentName(ctx, SpendNotificationListener::class.java)))
+            } catch (_: Throwable) { "error" }
+        }
+        val list = try {
+            onOff(NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName))
+        } catch (_: Throwable) { "error" }
+        return "system $system, list $list"
+    }
+
+    private fun onOff(b: Boolean) = if (b) "on" else "off"
+
     /**
      * Notification access. Android's own answer for this exact listener where it has one
      * (Android 8.1+), falling back to the list of enabled listeners. Either saying yes counts,
