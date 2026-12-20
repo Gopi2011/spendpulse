@@ -139,20 +139,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Declared before `search`, which combines it: Kotlin initialises properties in source order. */
     val dayFilter = MutableStateFlow<Int?>(null)
 
-    /**
-     * Plenty of alerts name the bank but no account number ("debited from your account").
-     * When a bank has exactly one number on record, those alerts belong to it. Without this
-     * they grouped under their own key and the bank appeared twice: once with a number,
-     * once without. Two or more numbers and we cannot tell, so they stay separate.
-     */
-    private val soleAccount = repo.all.map { all ->
-        all.asSequence().filter { it.account != null }
-            .groupBy({ it.bank ?: "Other" }, { it.account!! })
-            .mapValues { (_, accounts) -> accounts.distinct() }
-            .filterValues { it.size == 1 }
-            .mapValues { it.value.first() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
-
     private data class Search(val q: String, val f: TxnFilter, val every: Boolean, val card: String?, val day: Int?)
 
     private val search = combine(query, filter, allTime, cardKey, dayFilter) { a ->
@@ -162,8 +148,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val visible = combine(repo.all, state, search, repo.personLabels) { all, d, s, labels ->
         val (q, f, every, card, day) = s
         val named = labels.associate { it.key to it.name }
+        val sole = soleAccounts(all)
         (if (every) all else d.txns).filter { t ->
-            if (card != null && cardKeyOf(t) != card) return@filter false
+            if (card != null && cardKeyOf(t, sole) != card) return@filter false
             if (day != null && dayOf(t.timestamp) != day) return@filter false
             // A name the user gave a payee counts as searchable text, so "Amma" finds
             // payments whose alert only ever said 9876543210@ybl.
@@ -178,16 +165,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val sheetTxn = combine(repo.all, selected) { all, id -> all.firstOrNull { it.id == id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /**
+     * Plenty of alerts name the bank but no account number ("debited from your account").
+     * When a bank has exactly one number on record, those alerts belong to it; otherwise the
+     * bank shows up twice, once with a number and once without. Two or more numbers and we
+     * cannot tell which, so they stay on their own.
+     *
+     * This is a plain function, not a flow: an earlier version was a `stateIn` with
+     * `WhileSubscribed`, which nothing ever collected, so its `.value` stayed an empty map
+     * and the whole fix did nothing.
+     */
+    private fun soleAccounts(all: List<Txn>): Map<String, String> =
+        all.asSequence().filter { it.account != null }
+            .groupBy({ it.bank ?: "Other" }, { it.account!! })
+            .mapValues { (_, accounts) -> accounts.distinct() }
+            .filterValues { it.size == 1 }
+            .mapValues { it.value.first() }
+
     /** Groups a transaction onto its account card. Bank plus last four is enough to be unique. */
-    private fun cardKeyOf(t: Txn): String {
+    private fun cardKeyOf(t: Txn, sole: Map<String, String>): String {
         val bank = t.bank ?: "Other"
-        return bank + "|" + (t.account ?: soleAccount.value[bank] ?: "-")
+        return bank + "|" + (t.account ?: sole[bank] ?: "-")
     }
 
     /** One card per account seen this month, biggest spender first. */
-    val cards = state.map { d ->
+    val cards = combine(state, repo.all) { d, all ->
+        val sole = soleAccounts(all)
         d.txns.filter { it.isDebit && !it.excluded && (it.bank != null || it.account != null) }
-            .groupBy { cardKeyOf(it) }
+            .groupBy { cardKeyOf(it, sole) }
             .map { (key, list) ->
                 CardAccount(
                     key = key,

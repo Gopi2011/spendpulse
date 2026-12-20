@@ -87,6 +87,37 @@ class TxnParserTest {
         assertEquals("Indian Bank", p.bank)
     }
 
+    /** SBI leaves the currency off: without a bare-amount rule the alert was dropped whole. */
+    @Test fun readsAnAmountWithNoCurrency() {
+        val p = TxnParser.parse(
+            "Dear UPI user A/C X7390 debited by 450.0 on date 19Dec26 trf to SWIGGY Refno 123456789012. -SBI",
+            "AD-SBIUPI-S"
+        )!!
+        assertEquals(45000L, p.amountPaise)
+        assertEquals("SWIGGY", p.merchant)
+    }
+
+    /** A shop's handle becomes a name; a person's stays whole so their payments group. */
+    @Test fun handlesReadAsNames() {
+        assertEquals(
+            "Swiggy",
+            TxnParser.parse("Sent Rs.450.00 from Kotak Bank AC X2211 to swiggy@axisbank on 19-12-26.", "VK-KOTAKB-S")!!.merchant
+        )
+        assertEquals(
+            "9876543210@ybl",
+            TxnParser.parse("Sent Rs.1500 from Kotak a/c XX2211 to 9876543210@ybl on 19-12-26.", "VK-KOTAKB-S")!!.merchant
+        )
+    }
+
+    /** A local part with no letters once threw and took the SMS receiver down with it. */
+    @Test fun oddHandlesDoNotThrow() {
+        for (text in listOf(
+            "Sent Rs.10 from a/c X1 to 123.456@ybl on 19-12-26",
+            "Sent Rs.10 from a/c X1 to ...@ybl on 19-12-26",
+            "Paid Rs.10 to a@b on 19-12-26"
+        )) TxnParser.parse(text, "VM-HDFCBK-S")
+    }
+
     @Test fun ignoresOtp() =
         assertNull(TxnParser.parse("OTP 458213 for your transaction of Rs.5000. Do not share."))
 

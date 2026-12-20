@@ -25,6 +25,17 @@ object TxnParser {
     )
 
     private val amountRx = Regex("""(?:INR|Rs\.?|₹)\s?([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * SBI and a few others leave the currency off entirely: "A/C X7390 debited by 450.0 on
+     * date 19Dec26". Without this the whole alert was dropped, so every SBI UPI payment went
+     * missing rather than merely losing its merchant name. Anchored to the verb so it cannot
+     * pick up an account number, a date or a reference.
+     */
+    private val bareAmountRx = Regex(
+        """\b(?:debited|credited|spent|paid|sent|withdrawn|received|deposited)\s+(?:by|for|with|of)?\s*([\d,]+(?:\.\d{1,2})?)\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val debitRx = Regex("""\b(debited|spent|paid|sent|withdrawn|purchase)\b""", RegexOption.IGNORE_CASE)
     private val creditRx = Regex("""\b(credited|received|deposited|refund)\b""", RegexOption.IGNORE_CASE)
     private val accountRx = Regex("""(?:a/c|acct?|account|card)\s*(?:no\.?)?\s*[xX*]*(\d{4})""", RegexOption.IGNORE_CASE)
@@ -98,25 +109,61 @@ object TxnParser {
     fun looksLikeSelfTransfer(text: String) = selfTransferRx.containsMatchIn(text)
 
     /**
+     * swiggy@axisbank reads better as "Swiggy". A handle that is a phone number is left
+     * whole, since a bare number is no clearer than the handle. Payments are grouped by the
+     * stored vpa, never by this name, so shortening it cannot split a payee in two.
+     */
+    /**
+     * The lazy capture stops at the first dot, so "To ramesh.k@okaxis" yields "ramesh".
+     * A lone lower-case word is a handle fragment, not a brand that styles itself that way,
+     * so give it a capital. Anything with a space or an existing capital is left alone.
+     */
+    private fun titleIfLower(name: String): String {
+        if (name.isEmpty() || name.any { it.isWhitespace() || it.isUpperCase() }) return name
+        if (name.none { it.isLetter() }) return name
+        return name.substring(0, 1).uppercase() + name.substring(1)
+    }
+
+    private fun prettyHandle(name: String, handleIsPhone: Boolean): String {
+        if (!name.contains('@') || handleIsPhone) return name
+        val local = name.substringBefore('@').trim('.', '_', '-')
+        val letters = local.count { it.isLetter() }
+        // Mostly digits means it is an identifier, not a name: leave it alone.
+        if (letters < 3 || letters < local.length - 2) return name
+        // firstOrNull, not first: a local part with no letters threw and took the
+        // SMS receiver down with it.
+        val word = local.split('.', '_', '-').firstOrNull { part -> part.any { it.isLetter() } }
+            ?: return name
+        val head = word.substring(0, 1).uppercase()
+        return head + word.substring(1)
+    }
+
+    /**
      * One alert names several things with the same prepositions: "Sent Rs.1500 from Kotak a/c
      * XX2211 to 9876543210@ybl" offers both "Kotak" and the payee. Take every candidate, drop
      * the ones naming an account, then prefer the direction that fits: money goes *to* a payee
      * on a debit and comes *from* or *by* one on a credit. Falls back to a shouted name.
      */
-    private fun merchantOf(text: String, isDebit: Boolean, vpa: String?, bank: String?): String {
+    private fun merchantOf(text: String, isDebit: Boolean, vpa: String?, bank: String?, handleIsPhone: Boolean): String {
         val hits = merchantRx.findAll(text)
             .map { it.groupValues[1].lowercase() to it.groupValues[2].trim().trim('-', '.', ' ') }
             .filter { (_, name) -> name.length >= 2 && !notAPayeeRx.containsMatchIn(name) }
             .filter { (_, name) -> !name.equals(bank, ignoreCase = true) }
+            // "A/C X7390 debited by 450.0 on 19Dec26" offers "450.0" as a payee. It is the
+            // amount. Anything with no letter in it is a number, a date or a reference.
+            .filter { (_, name) -> name.any { it.isLetter() } }
             .toList()
         if (hits.isNotEmpty()) {
             val order = if (isDebit) listOf("to", "at", "towards", "by", "from")
             else listOf("from", "by", "at", "towards", "to")
-            return hits.minByOrNull { (prep, _) ->
+            val picked = hits.minByOrNull { (prep, _) ->
                 order.indexOf(prep).let { if (it < 0) order.size else it }
             }!!.second
+            return titleIfLower(prettyHandle(picked, handleIsPhone))
         }
-        if (vpa != null) return vpa
+        // A merchant handle reads better as a name: swiggy@axisbank -> Swiggy. A person's
+        // handle is left whole, because that is what groups their payments together.
+        if (vpa != null) return prettyHandle(vpa, handleIsPhone)
         // "ICICI Bank Acct XX1156 debited..." must not yield "ICICI" as the merchant.
         val bankWords = bank?.split(' ', '&')?.map { it.uppercase() }?.toSet() ?: emptySet()
         val shouted = capsRx.findAll(text).map { it.groupValues[1] }
@@ -127,7 +174,8 @@ object TxnParser {
 
     fun parse(text: String, sender: String? = null): ParsedTxn? {
         if (text.contains("OTP", ignoreCase = true)) return null
-        val amount = amountRx.find(text)?.groupValues?.get(1)?.replace(",", "") ?: return null
+        val amount = (amountRx.find(text) ?: bareAmountRx.find(text))
+            ?.groupValues?.get(1)?.replace(",", "") ?: return null
         val paise = (amount.toBigDecimalOrNull()?.multiply(100.toBigDecimal())?.toLong()) ?: return null
         if (paise <= 0) return null
 
@@ -139,8 +187,9 @@ object TxnParser {
         val vpa = vpaRx.find(text)?.groupValues?.get(1)
         val debitFirst = isDebit && !isCredit ||
             (isDebit && isCredit && debitRx.find(text)!!.range.first < creditRx.find(text)!!.range.first)
-        val merchant = merchantOf(text, debitFirst, vpa, bank)
         val local = vpa?.substringBefore('@')
+        val handleIsPhone = local != null && phoneRx.matches(local)
+        val merchant = merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
 
         // Treat it as a person when the handle is a phone number, when the payee itself is one,
         // or when there is a UPI handle and no known shop name behind it.

@@ -137,6 +137,8 @@ fun AppRoot(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLock
 @Composable
 fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAddCash: () -> Unit, onTab: (Int) -> Unit) {
     val ctx = LocalContext.current
+    // Dot colours follow the category order, so a category keeps its colour across the charts.
+    val allCategories by CategoryStore.all.collectAsState()
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         item { TrackingCard() }
@@ -152,9 +154,12 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
                 FilledTonalButton({ vm.export { shareCsv(ctx, it) } }, Modifier.weight(1f)) { Text("⇪ Export") }
             }
         }
-        item { MonthCalendar(d) { day -> vm.showDay(day); onTab(1) } }
-        item { CategoryRanked(d.byCategory, d.spent) { cat -> vm.query.value = cat; onTab(1) } }
-        item { PeopleCard(vm) }
+        item { PaymentSwarm(d, allCategories) { t -> vm.selected.value = t.id } }
+        item { MoneyFlow(d) }
+        item {
+            val people by vm.people.collectAsStateWithLifecycle()
+            PeopleOrbit(people) { p -> vm.showPerson(p); onTab(1) }
+        }
         item { RecurringCard(vm) }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
