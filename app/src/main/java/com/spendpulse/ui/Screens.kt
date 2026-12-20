@@ -75,8 +75,24 @@ fun shareCsv(ctx: android.content.Context, csv: String) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** Names the user gave payees. Provided once at the root so every screen shows the same name. */
+val LocalPayeeNames = compositionLocalOf<Map<String, String>> { emptyMap() }
+
+/** What to call this payment's payee on screen: the user's name for it, else the alert's. */
+@Composable
+fun payeeName(t: Txn): String =
+    LocalPayeeNames.current[t.vpa ?: t.merchant.lowercase()] ?: t.merchant
+
 @Composable
 fun AppRoot(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLockNow: () -> Unit) {
+    val names by vm.payeeNames.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalPayeeNames provides names) {
+        AppRootBody(vm, lock, activity, onLockNow)
+    }
+}
+
+@Composable
+private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLockNow: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
     var changingPin by remember { mutableStateOf(false) }
@@ -154,7 +170,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
                 FilledTonalButton({ vm.export { shareCsv(ctx, it) } }, Modifier.weight(1f)) { Text("⇪ Export") }
             }
         }
-        item { PaymentSwarm(d, allCategories) { t -> vm.selected.value = t.id } }
+        item { DayByDay(d, allCategories) { t -> vm.selected.value = t.id } }
         item { StatsRow(d, budgets["Total"]) }
         item { MoneyFlow(d) }
         item {
@@ -206,7 +222,7 @@ fun TxnLine(
         ) {
             MerchantMark(t.merchant)
             Column(Modifier.weight(1f)) {
-                Text(t.merchant, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(payeeName(t), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Chip(t.category)
                     if (recurring) Chip("repeats", MaterialTheme.colorScheme.secondary)
@@ -331,7 +347,7 @@ fun NoteNudge(d: Dashboard, vm: MainViewModel) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                rupees(target.amountPaise) + " to " + target.merchant,
+                rupees(target.amountPaise) + " to " + payeeName(target),
                 fontWeight = FontWeight.SemiBold
             )
             Text(
@@ -384,7 +400,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
                 Column {
-                    Text(t.merchant, style = MaterialTheme.typography.titleLarge)
+                    Text(payeeName(t), style = MaterialTheme.typography.titleLarge)
                     Text(
                         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(t.timestamp)) +
                             (if (subs.any { it.merchant == t.merchant }) " · repeats monthly" else "") +
@@ -432,25 +448,33 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 }
             }
 
-            if (t.isPerson) {
-                SheetLabel("Who is this?")
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        personName, { personName = it }, Modifier.weight(1f), shape = MaterialTheme.shapes.small,
-                        placeholder = { Text(t.vpa ?: t.merchant) }, singleLine = true
-                    )
-                    Button(
-                        { if (personName.isNotBlank()) vm.namePerson(t, personName) },
-                        shape = CircleShape
-                    ) { Text("Save") }
-                }
-                Text(
-                    "The name covers every payment to them, now and later.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
+            SheetLabel(if (t.isPerson) "Who is this?" else "Payee name")
+            val shown = payeeName(t)
+            val sharedName = t.vpa != null || !t.merchant.equals("Unknown", ignoreCase = true)
+            var renamed by remember(t.id) { mutableStateOf<String?>(null) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                OutlinedTextField(
+                    personName, { personName = it; renamed = null }, Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                    placeholder = { Text(if (shown == "Unknown") "Who was this? e.g. Milk man" else shown) },
+                    singleLine = true
                 )
+                Button(
+                    {
+                        if (personName.isNotBlank()) vm.renamePayee(t, personName) { all ->
+                            renamed = if (all) "Saved for every payment to them." else "Saved for this payment."
+                            personName = ""
+                        }
+                    },
+                    shape = CircleShape
+                ) { Text("Save") }
             }
+            Text(
+                renamed ?: if (sharedName) "The name covers every payment to them, now and later."
+                else "This alert named no one, so only this payment gets the name.",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (renamed != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
 
             SheetLabel("Note")
             OutlinedTextField(
@@ -531,7 +555,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
         AlertDialog(
             onDismissRequest = { askRule = null },
             title = { Text("Change category to $c?") },
-            text = { Text("Always categorize payments to ${t.merchant} as $c?") },
+            text = { Text("Always categorize payments to ${payeeName(t)} as $c?") },
             confirmButton = { TextButton({ vm.setCategory(t, c, true); askRule = null }) { Text("Always") } },
             dismissButton = { TextButton({ vm.setCategory(t, c, false); askRule = null }) { Text("Just this one") } }
         )
@@ -601,7 +625,7 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Change category to $c?") },
-            text = { Text("Always categorize payments to ${t.merchant} as $c?") },
+            text = { Text("Always categorize payments to ${payeeName(t)} as $c?") },
             confirmButton = { TextButton(onClick = { vm.setCategory(t, c, true); pending = null }) { Text("Always") } },
             dismissButton = { TextButton(onClick = { vm.setCategory(t, c, false); pending = null }) { Text("Just this one") } }
         )
@@ -764,6 +788,20 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                         }
                     }) { Text("Scan old messages (last 90 days)") }
                     scanMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp)) }
+                    var rebuilding by remember { mutableStateOf(false) }
+                    TextButton(enabled = !rebuilding, onClick = {
+                        rebuilding = true
+                        scanMsg = "Reading your inbox again\u2026"
+                        vm.rebuildFromInbox { r ->
+                            rebuilding = false
+                            scanMsg = when {
+                                r == null -> "Allow SMS access first (Settings > Apps > SpendPulse > Permissions)."
+                                r.fixed == 0 && r.added == 0 -> "Everything already matches your messages."
+                                else -> "Corrected ${r.fixed} payments and added ${r.added} that were missed. " +
+                                    "Your categories, notes and names were kept."
+                            }
+                        }
+                    }) { Text(if (rebuilding) "Rebuilding\u2026" else "Rebuild from inbox (fixes stray cards and names)") }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Show merchant icons")
@@ -865,9 +903,13 @@ fun TrackingCard() {
         Text("● Auto-tracking on · bank SMS and UPI alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         return
     }
+    // First run: open the picture guide by itself once. Afterwards it is a button away.
+    var guide by remember { mutableStateOf(!SetupGuideSeen.get(ctx)) }
+    if (guide) SetupGuide { SetupGuideSeen.set(ctx); guide = false }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text("Finish setup for automatic tracking", style = MaterialTheme.typography.titleSmall)
+            Button({ guide = true }, Modifier.padding(top = 8.dp), shape = CircleShape) { Text("Show me how, step by step") }
             if (!sms) TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
             }) { Text("Allow SMS access") }

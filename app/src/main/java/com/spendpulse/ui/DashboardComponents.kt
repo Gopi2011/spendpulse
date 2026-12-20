@@ -22,8 +22,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-fun rupees(paise: Long) = "₹%,d".format(paise / 100)
-fun rupees2(paise: Long) = "₹%,.2f".format(paise / 100.0)
+/**
+ * Indian digit grouping: the last three digits, then pairs. ₹1,50,000, not ₹150,000.
+ * Done by hand because "%,d" groups in threes whatever the locale, and number formatting
+ * through the platform varies by Android version.
+ */
+fun indianGroup(whole: Long): String {
+    val neg = whole < 0
+    val digits = kotlin.math.abs(whole).toString()
+    if (digits.length <= 3) return (if (neg) "-" else "") + digits
+    val head = digits.dropLast(3)
+    val tail = digits.takeLast(3)
+    val pairs = head.reversed().chunked(2).joinToString(",").reversed()
+    return (if (neg) "-" else "") + pairs + "," + tail
+}
+
+fun rupees(paise: Long): String {
+    val r = paise / 100
+    return if (r < 0) "-₹" + indianGroup(-r) else "₹" + indianGroup(r)
+}
+
+fun rupees2(paise: Long): String {
+    val neg = paise < 0
+    val a = kotlin.math.abs(paise)
+    return (if (neg) "-₹" else "₹") + indianGroup(a / 100) + "." + (a % 100).toString().padStart(2, '0')
+}
 
 @Composable
 fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {

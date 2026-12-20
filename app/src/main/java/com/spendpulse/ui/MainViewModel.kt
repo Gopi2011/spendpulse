@@ -243,6 +243,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun namePerson(t: Txn, name: String) = viewModelScope.launch { repo.namePerson(t, name) }
+    fun renamePayee(t: Txn, name: String, onDone: (Boolean) -> Unit = {}) =
+        viewModelScope.launch { onDone(repo.renamePayee(t, name)) }
+
+    /** The names the user gave payees, keyed the way PersonLabel stores them. */
+    val payeeNames = repo.personLabels.map { list -> list.associate { it.key to it.name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** Opens Activity showing just this person's payments. */
     fun showPerson(p: PersonSpend) { query.value = p.name; filter.value = TxnFilter.SPENT }
@@ -265,6 +271,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onDone(SmsImporter.run(getApplication(), repo, System.currentTimeMillis() - days * 86_400_000L))
     }
     fun export(onReady: (String) -> Unit) = viewModelScope.launch { onReady(repo.exportCsv()) }
+
+    /** A year of inbox, re-read. Null means SMS permission is missing. */
+    fun rebuildFromInbox(onDone: (SmsImporter.Rebuild?) -> Unit) = viewModelScope.launch {
+        onDone(SmsImporter.rebuild(getApplication(), repo, System.currentTimeMillis() - 365L * 86_400_000L))
+    }
 
     /**
      * A bank statement the user picked. Parsing and reconciliation both happen here so the

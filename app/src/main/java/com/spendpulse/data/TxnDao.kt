@@ -33,6 +33,17 @@ interface TxnDao {
      * edits in quick succession (a note, then a category) each put back the other's old
      * value: the note vanished and the payment asked to be noted again as if it were new.
      */
+    /** What a fresh read of the original SMS decides. Never the user's own edits. */
+    @Query("""UPDATE transactions SET account = :account, bank = :bank, instrument = :instrument,
+              vpa = :vpa, isPerson = :isPerson, merchant = :merchant WHERE id = :id""")
+    suspend fun repairParsed(
+        id: Long, account: String?, bank: String?, instrument: Instrument,
+        vpa: String?, isPerson: Boolean, merchant: String
+    )
+
+    @Query("UPDATE transactions SET merchant = :name WHERE id = :id")
+    suspend fun setMerchant(id: Long, name: String)
+
     @Query("UPDATE transactions SET note = :note WHERE id = :id")
     suspend fun setNote(id: Long, note: String)
 

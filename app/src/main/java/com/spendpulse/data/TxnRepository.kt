@@ -172,6 +172,57 @@ class TxnRepository(
 
     suspend fun setNote(t: Txn, note: String) = dao.setNote(t.id, note)
 
+    /** Merchant names the old parser produced from help text. Safe to replace on a rebuild. */
+    private val junkNames = setOf(
+        "unknown", "block", "rs", "inr", "dispute", "debited", "credited", "us if not done by you",
+        "report", "call", "sms", "fraud", "help", "customer", "amount", "account"
+    )
+
+    /**
+     * Re-reads a payment from its original SMS with today's parser. Corrects only what the
+     * parser decides (account digits, bank, card type, handle) and a merchant name that is
+     * "Unknown" or help-text junk. Category, note, split, exclusion and any name the user
+     * typed are left exactly as they are. Returns true when something changed.
+     */
+    suspend fun repair(t: Txn, p: ParsedTxn): Boolean {
+        val merchant = if (t.merchant.trim().lowercase() in junkNames && p.merchant != "Unknown") p.merchant else t.merchant
+        val account = p.account ?: t.account
+        val bank = p.bank ?: t.bank
+        val vpa = p.vpa ?: t.vpa
+        val changed = merchant != t.merchant || account != t.account || bank != t.bank ||
+            vpa != t.vpa || p.instrument != t.instrument || p.isPerson != t.isPerson
+        if (changed) dao.repairParsed(t.id, account, bank, p.instrument, vpa, p.isPerson, merchant)
+        var excluded = false
+        if (p.selfTransfer && !t.excluded) {
+            dao.setExcluded(t.id, true)
+            if (t.note.isBlank()) dao.setNote(t.id, "Transfer between your own accounts")
+            excluded = true
+        }
+        return changed || excluded
+    }
+
+    suspend fun bySmsId(id: Long): Txn? = dao.bySmsId(id)
+
+    /**
+     * Gives a payee a name of the user's choosing. With a UPI handle or a real merchant name
+     * behind it, the name covers every payment to them, past and future. An alert that named
+     * no one ("Unknown") has nothing to tie it to other payments, so only this one is renamed:
+     * otherwise every Unknown would take the same name. Returns true when it covers them all.
+     */
+    suspend fun renamePayee(t: Txn, name: String): Boolean {
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        if (clean.isEmpty()) return false
+        val shared = t.vpa != null || !t.merchant.equals("Unknown", ignoreCase = true)
+        if (shared) personDao.upsert(PersonLabel(t.vpa ?: t.merchant.lowercase(), clean))
+        else dao.setMerchant(t.id, clean)
+        // "Unknown" renamed to "DMart" should land in Groceries without being asked.
+        if (t.category == "Other") {
+            val guess = Categorizer.categorize(clean, ruleMap())
+            if (guess != "Other") dao.setCategory(t.id, guess)
+        }
+        return shared
+    }
+
     /** Names whoever this payment went to. The name then stands for every payment to them. */
     suspend fun namePerson(t: Txn, name: String) =
         personDao.upsert(PersonLabel(t.vpa ?: t.merchant.lowercase(), name.trim()))

@@ -53,6 +53,173 @@ private fun categoryColor(name: String, order: List<String>): Color {
 }
 
 /**
+ * The month as plain bars, the same as the approved preview: one bar per day, built from a
+ * block per payment in its category colour, on a straight (not squashed) scale so a tall bar
+ * really is a big day. A dashed line marks the daily average. Past days with no spending get
+ * a mint dot, today a ring, days still to come a faint dot. Tap a day to see its payments,
+ * then tap one to open it.
+ */
+@Composable
+fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
+    val days = d.daily.size.coerceAtLeast(1)
+    val spends = remember(d.txns) { d.txns.filter { it.isDebit && !it.excluded } }
+    val byDay = remember(spends, days) {
+        spends.groupBy { dayOfMonth(it.timestamp).coerceIn(1, days) }
+            .mapValues { (_, l) -> l.sortedByDescending { it.amountPaise } }
+    }
+    val totals = remember(byDay) { byDay.mapValues { (_, l) -> l.sumOf { it.amountPaise } } }
+    val lastDay = if (d.isCurrentMonth) d.today.coerceIn(1, days) else days
+    val avg = if (lastDay > 0) (1..lastDay).sumOf { totals[it] ?: 0L } / lastDay else 0L
+    val top = (totals.values.maxOrNull() ?: 0L).coerceAtLeast(maxOf(avg, 1L))
+    val biggest = totals.maxByOrNull { it.value }
+    var picked by remember(d.label) { mutableStateOf<Int?>(null) }
+
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val mint = Color(0xFF5EE6B0)
+    val orange = Color(0xFFFF9A3D)
+    val measurer = rememberTextMeasurer()
+    val tick = TextStyle(fontSize = 10.sp, color = muted)
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Day by day", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (avg > 0) Text("avg ${rupees(avg)} a day", style = MaterialTheme.typography.labelMedium, color = muted)
+            }
+            if (biggest != null && biggest.value > 0) {
+                Text(
+                    "Biggest day: ${biggest.key} \u00b7 ${rupees(biggest.value)} \u00b7 " +
+                        "${byDay[biggest.key]?.size ?: 0} payments",
+                    style = MaterialTheme.typography.bodySmall, color = muted,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .pointerInput(days) {
+                        detectTapGestures { at ->
+                            val left = 4.dp.toPx(); val w = size.width - 8.dp.toPx()
+                            val slot = w / days
+                            val day = ((at.x - left) / slot).toInt() + 1
+                            if (day in 1..days) picked = if (picked == day) null else day
+                        }
+                    }
+            ) {
+                val left = 4.dp.toPx()
+                val w = size.width - 8.dp.toPx()
+                val floor = size.height - 18.dp.toPx()
+                val ceiling = 6.dp.toPx()
+                val slot = w / days
+                val barW = (slot * 0.62f).coerceAtMost(14.dp.toPx())
+                val gap = 1.dp.toPx()
+
+                drawLine(ink.copy(alpha = .10f), Offset(left, floor), Offset(left + w, floor), 1f)
+                for (day in 1..days) {
+                    val cx = left + slot * (day - 0.5f)
+                    val list = byDay[day].orEmpty()
+                    val isPicked = picked == day
+                    if (list.isEmpty()) {
+                        when {
+                            d.isCurrentMonth && day == d.today ->
+                                drawCircle(orange, 3.5.dp.toPx(), Offset(cx, floor - 5.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+                            d.isCurrentMonth && day > d.today ->
+                                drawCircle(ink.copy(alpha = .12f), 1.6.dp.toPx(), Offset(cx, floor - 4.dp.toPx()))
+                            else -> drawCircle(mint, 2.4.dp.toPx(), Offset(cx, floor - 4.dp.toPx()))
+                        }
+                    } else {
+                        var y = floor
+                        // biggest payment at the bottom, smaller ones stacked on it
+                        for (t in list) {
+                            val h = (t.amountPaise.toFloat() / top) * (floor - ceiling)
+                            val c = categoryColor(t.category, categoryOrder)
+                            val alpha = if (picked == null || isPicked) 1f else .35f
+                            drawRect(
+                                c.copy(alpha = alpha), Offset(cx - barW / 2, y - h + if (h > 2 * gap) gap else 0f),
+                                Size(barW, (h - if (h > 2 * gap) gap else 0f).coerceAtLeast(1f))
+                            )
+                            y -= h
+                        }
+                        if (d.isCurrentMonth && day == d.today)
+                            drawCircle(orange, 3.dp.toPx(), Offset(cx, y - 6.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+                    }
+                    if (day == 1 || day == 8 || day == 15 || day == 22 || day == 29) {
+                        val lay = measurer.measure("$day", tick)
+                        drawText(lay, topLeft = Offset(cx - lay.size.width / 2f, floor + 4.dp.toPx()))
+                    }
+                }
+                if (avg > 0) {
+                    val ay = floor - (avg.toFloat() / top) * (floor - ceiling)
+                    drawLine(
+                        ink.copy(alpha = .45f), Offset(left, ay), Offset(left + w, ay), 1.2.dp.toPx(),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                    )
+                }
+            }
+
+            // legend: only the categories that appear this month
+            val present = remember(spends) { spends.map { it.category }.distinct() }
+            if (present.isNotEmpty()) {
+                FlowRowLegend(present.map { it to categoryColor(it, categoryOrder) } +
+                    listOf("No spend" to mint, "Today" to orange))
+            }
+
+            val sel = picked
+            if (sel != null) {
+                val list = byDay[sel].orEmpty()
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    if (list.isEmpty()) "Day $sel \u00b7 nothing spent"
+                    else "Day $sel \u00b7 ${rupees(totals[sel] ?: 0)} \u00b7 ${list.size} payments",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                list.take(6).forEach { t ->
+                    Row(
+                        Modifier.fillMaxWidth().pointerInput(t.id) { detectTapGestures { onPick(t) } }.padding(vertical = 6.dp),
+                        Arrangement.SpaceBetween, Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(categoryColor(t.category, categoryOrder), RoundedCornerShape(2.dp)))
+                            Spacer(Modifier.width(8.dp))
+                            Text(payeeName(t), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(rupees(t.amountPaise), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (list.size > 6) Text("+ ${list.size - 6} more in Activity", style = MaterialTheme.typography.bodySmall, color = muted)
+            } else {
+                Text(
+                    "Tap a day to see its payments.",
+                    style = MaterialTheme.typography.bodySmall, color = muted,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowRowLegend(items: List<Pair<String, Color>>) {
+    // simple wrapping legend without the experimental FlowRow
+    Column(Modifier.padding(top = 10.dp)) {
+        items.chunked(4).forEach { row ->
+            Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (name, c) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).background(c, RoundedCornerShape(2.dp)))
+                        Spacer(Modifier.width(4.dp))
+                        Text(name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Every payment this month as its own dot: across by day, up by size.
  * The vertical axis is a square root, so the many small payments spread
  * out instead of piling along the bottom. Tap a dot to open that payment.
