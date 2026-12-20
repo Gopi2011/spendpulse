@@ -87,56 +87,67 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
     }
 }
 
-/** The one bold surface in the app: a solid marigold block with the month's spend. */
+/** The month's spend on a card: the total, a bar against the budget (or income), and two tiles. */
 @Composable
 fun HeroBlock(d: Dashboard, limit: Long?) {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    val greeting = when { hour < 12 -> "Good morning"; hour < 17 -> "Good afternoon"; else -> "Good evening" }
+    val c = MaterialTheme.colorScheme
     val p = grow(1f, 750)
     val shown = (d.spent * p).toLong()
-    val onSun = MaterialTheme.colorScheme.onPrimary
+    // The bar runs against the budget when one is set, otherwise against what came in.
+    val cap = limit ?: d.income.takeIf { it > 0 }
+    val over = limit != null && d.spent > limit
 
-    Surface(
-        shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primary,
-        contentColor = onSun, modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            Column(Modifier.padding(22.dp, 22.dp, 22.dp, 0.dp)) {
-                Text(greeting, style = MaterialTheme.typography.bodyMedium, color = onSun.copy(alpha = .72f))
-                Text(
-                    rupees(shown),
-                    fontSize = 52.sp, lineHeight = 54.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 4.dp)
+    Surface(shape = RoundedCornerShape(28.dp), color = c.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Spent in ${d.label.substringBefore(' ')}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            Text(
+                rupees(shown),
+                fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, color = c.onSurface
+            )
+            if (cap != null) {
+                LinearProgressIndicator(
+                    progress = { (d.spent.toFloat() / cap).coerceIn(0f, 1f) * p },
+                    modifier = Modifier.fillMaxWidth().height(10.dp),
+                    color = if (over) c.error else c.primary, trackColor = c.surfaceVariant,
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp,
+                    drawStopIndicator = {}
                 )
-                Text(
-                    "Spent in ${d.label.substringBefore(' ')}" +
-                        if (d.prevSpent > 0) {
-                            val pct = (d.spent - d.prevSpent) * 100 / d.prevSpent
-                            "   ${if (pct > 0) "▲" else "▼"} ${kotlin.math.abs(pct)}% on last month"
-                        } else "",
-                    style = MaterialTheme.typography.bodySmall, color = onSun.copy(alpha = .82f)
-                )
-                if (limit != null) {
-                    LinearProgressIndicator(
-                        progress = { (d.spent.toFloat() / limit).coerceIn(0f, 1f) * p },
-                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(8.dp),
-                        color = onSun, trackColor = onSun.copy(alpha = .18f),
-                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp,
-                        drawStopIndicator = {}
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text(
+                        when {
+                            limit != null && over -> "Over budget by ${rupees(d.spent - limit)}"
+                            limit != null -> "${rupees(d.spent)} of ${rupees(limit)}"
+                            else -> "${d.spent * 100 / cap}% of income used"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = if (over) c.error else c.onSurfaceVariant
                     )
                     Text(
-                        if (d.spent > limit) "Over budget by ${rupees(d.spent - limit)}"
-                        else "${rupees(d.spent)} of ${rupees(limit)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onSun.copy(alpha = .82f), modifier = Modifier.padding(top = 7.dp)
+                        rupees(d.spent / d.elapsedDays.coerceAtLeast(1)) + " a day",
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant
                     )
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(18.dp)) {
-                    Text("Income ${rupees(d.income)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Net ${rupees(d.income - d.spent)}", style = MaterialTheme.typography.bodySmall)
-                }
             }
-            SparkLine(d.daily, onSun, Modifier.fillMaxWidth().height(46.dp).padding(top = 10.dp))
+            if (d.prevSpent > 0) {
+                val pct = (d.spent - d.prevSpent) * 100 / d.prevSpent
+                Text(
+                    "${if (pct > 0) "▲" else "▼"} ${kotlin.math.abs(pct)}% on last month",
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant
+                )
+            }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                StatTile("Income", "+" + rupees(d.income), c.tertiary, Modifier.weight(1f))
+                StatTile("Left", rupees(d.income - d.spent), c.onSurface, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = valueColor)
         }
     }
 }

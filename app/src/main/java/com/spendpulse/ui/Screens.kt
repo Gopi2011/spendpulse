@@ -732,13 +732,20 @@ fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel) {
                     else {
                         val frac = (spent.toFloat() / limit).coerceIn(0f, 1f)
                         val over = spent > limit
-                        Text(
-                            "${rupees(spent)} of ${rupees(limit)}" + (if (over) " · over by ${rupees(spent - limit)}" else ""),
-                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                        )
+                        val tone = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text("${rupees(spent)} of ${rupees(limit)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (over) "${rupees(spent - limit)} over" else "${rupees(limit - spent)} left",
+                                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = tone
+                            )
+                        }
                         LinearProgressIndicator(
-                            progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            color = when { over -> MaterialTheme.colorScheme.error; frac >= 0.8f -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary }
+                            progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(8.dp),
+                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp,
+                            drawStopIndicator = {}
                         )
                     }
                 }
