@@ -12,7 +12,7 @@ and the lock screen fingerprint breathes. All of it is skipped when the system a
 ## Included
 - Capture: SMS receiver (bank sender IDs only, OTPs skipped) + notification listener (GPay, PhonePe, Paytm, CRED)
 - Parsing + dedup (UTR first, then amount/direction/time window across different sources)
-- Security: 6-digit PIN (PBKDF2 hash), fingerprint/face unlock (BiometricPrompt), auto-lock after 30 s in background,
+- Security: 4-digit PIN (PBKDF2 hash; PINs made earlier as 6 digits keep working), fingerprint/face unlock (BiometricPrompt), auto-lock after 30 s in background,
   5-attempt lockout, screenshots/recents hidden (FLAG_SECURE)
 - Screens: Home dashboard, Activity (search + filters), Budgets, Settings; light and dark themes
 - Budgets per category and overall, with an over-budget banner on Home

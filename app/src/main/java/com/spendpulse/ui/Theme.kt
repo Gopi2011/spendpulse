@@ -1,15 +1,45 @@
 package com.spendpulse.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
-/** SpendPulse is dark-first by design: ink-violet ground, marigold as the one bold surface. */
+/** Which look the person asked for. System follows the phone's own light/dark setting. */
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+/** The saved choice. Read once at start-up and again whenever it is changed in Settings. */
+object ThemePref {
+    var mode by mutableStateOf(ThemeMode.SYSTEM)
+        private set
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("app", Context.MODE_PRIVATE)
+
+    fun load(ctx: Context) {
+        mode = try {
+            ThemeMode.valueOf(prefs(ctx).getString("theme_mode", null) ?: ThemeMode.SYSTEM.name)
+        } catch (_: Throwable) { ThemeMode.SYSTEM }
+    }
+
+    fun set(ctx: Context, m: ThemeMode) {
+        mode = m
+        try { prefs(ctx).edit().putString("theme_mode", m.name).apply() } catch (_: Throwable) {}
+    }
+}
+
+/** Ink-violet ground, marigold as the one bold surface. */
 private val Dark = darkColorScheme(
     primary = Color(0xFFFFB323),              // marigold: hero block, active tab
     onPrimary = Color(0xFF1A1206),
@@ -33,6 +63,35 @@ private val Dark = darkColorScheme(
     error = Color(0xFFFF4D6D),
     errorContainer = Color(0xFF3A1020),
     onErrorContainer = Color(0xFFFFD9E0)
+)
+
+/**
+ * The same palette on paper. Marigold is too pale to read as text on white, so the accent
+ * deepens to burnt amber; the hero block and the tonal containers keep the warm tint.
+ */
+private val Light = lightColorScheme(
+    primary = Color(0xFFB36B00),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFE8BD),
+    onPrimaryContainer = Color(0xFF2B1A00),
+    secondary = Color(0xFF6B4FD6),
+    secondaryContainer = Color(0xFFE9E3FB),
+    onSecondaryContainer = Color(0xFF241552),
+    tertiary = Color(0xFF0E8F63),
+    background = Color(0xFFFAF8FD),
+    onBackground = Color(0xFF1B1626),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1B1626),
+    surfaceVariant = Color(0xFFEFEAF7),
+    onSurfaceVariant = Color(0xFF5E5675),
+    surfaceContainer = Color(0xFFE9E3F3),
+    surfaceContainerHigh = Color(0xFFEFEAF7),
+    surfaceContainerHighest = Color(0xFFFFFFFF),
+    outline = Color(0xFFD5CCE4),
+    outlineVariant = Color(0xFFE2DBEE),
+    error = Color(0xFFD62F4F),
+    errorContainer = Color(0xFFFFE0E6),
+    onErrorContainer = Color(0xFF5A0A1E)
 )
 
 val DonutColors = listOf(
@@ -98,16 +157,47 @@ fun merchantColor(merchant: String): Color {
     return DonutColors[kotlin.math.abs(key.hashCode()) % DonutColors.size]
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
-fun SpendTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = Dark,
-    shapes = Shapes(
-        small = RoundedCornerShape(14.dp),
-        medium = RoundedCornerShape(24.dp),
-        large = RoundedCornerShape(28.dp)
-    ),
-    content = content
-)
+fun SpendTheme(mode: ThemeMode = ThemePref.mode, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val scheme = if (dark) Dark else Light
+
+    // The window behind the app and the system bars follow the choice, or a light app would
+    // sit under a dark status bar (and the other way round) when it differs from the phone's.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val ground = scheme.background.toArgb()
+            window.setBackgroundDrawable(ColorDrawable(ground))
+            window.statusBarColor = ground
+            window.navigationBarColor = ground
+            val bars = WindowCompat.getInsetsController(window, view)
+            bars.isAppearanceLightStatusBars = !dark
+            bars.isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = scheme,
+        shapes = Shapes(
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(24.dp),
+            large = RoundedCornerShape(28.dp)
+        ),
+        content = content
+    )
+}
 
 /** Animates 0f -> target once on appearance. Drives bars, arcs, progress and count-ups. */
 @Composable

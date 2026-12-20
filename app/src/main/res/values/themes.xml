@@ -1,12 +1,15 @@
 <resources>
     <!--
-      The app draws dark from the first frame, so the window behind it must be dark too,
-      or every launch starts with a white flash. Also avoids the platform light theme that
-      androidx.biometric cannot inflate its pre-API-29 dialog against.
+      The window behind the app must match what the app draws first, or every launch starts
+      with a flash of the wrong colour: paper by day, ink at night (values-night/themes.xml).
+      The app then sets the window itself once it knows the person's choice (see SpendTheme).
+      The parent stays the dark platform theme on purpose: androidx.biometric cannot inflate
+      its pre-API-29 dialog against the platform light theme.
     -->
     <style name="Theme.SpendPulse" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/ink</item>
-        <item name="android:statusBarColor">@color/ink</item>
-        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

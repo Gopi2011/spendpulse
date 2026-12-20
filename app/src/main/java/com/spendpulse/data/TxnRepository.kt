@@ -3,6 +3,8 @@ package com.spendpulse.data
 import com.spendpulse.parser.Categorizer
 import com.spendpulse.parser.ParsedTxn
 import com.spendpulse.parser.StatementRow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,6 +16,13 @@ class TxnRepository(
     private val personDao: PersonDao,
     private val onNew: (Txn) -> Unit = {}
 ) {
+    /**
+     * Deciding "have I seen this payment?" and then saving it must not interleave with another
+     * payment doing the same. A text, a UPI notification and the first-run inbox read can all
+     * arrive together, and two that checked before either saved both saved: one payment, twice.
+     */
+    private val ingestLock = Mutex()
+
     val all = dao.all()
     val budgets = budgetDao.all()
     val personLabels = personDao.all()
@@ -50,6 +59,10 @@ class TxnRepository(
      */
     suspend fun ingest(
         p: ParsedTxn, source: Source, now: Long = System.currentTimeMillis(), smsId: Long? = null
+    ): Boolean = ingestLock.withLock { ingestLocked(p, source, now, smsId) }
+
+    private suspend fun ingestLocked(
+        p: ParsedTxn, source: Source, now: Long, smsId: Long?
     ): Boolean {
         if (smsId != null && dao.bySmsId(smsId) != null) return false
         val window = dao.candidates(p.amountPaise, p.isDebit, now - WINDOW_MS, now + WINDOW_MS)
@@ -107,7 +120,7 @@ class TxnRepository(
      * statement never doubles anything up: same reference wins outright, otherwise the same
      * amount and direction inside a day and a half. Anything left over is new history.
      */
-    suspend fun importStatement(rows: List<StatementRow>): ImportResult {
+    suspend fun importStatement(rows: List<StatementRow>): ImportResult = ingestLock.withLock {
         var added = 0
         var known = 0
         for (r in rows) {
@@ -131,8 +144,14 @@ class TxnRepository(
             )
             added++
         }
-        return ImportResult(added, known, 0)
+        ImportResult(added, known, 0)
     }
+
+    /**
+     * Earlier builds could read the same inbox message twice when two reads overlapped. Keeps
+     * the first row for each message and removes the later copies. Returns how many went.
+     */
+    suspend fun removeRepeatedInboxRows(): Int = ingestLock.withLock { dao.deleteRepeatedInboxRows() }
 
     /**
      * Moving ₹5,000 from your savings to your current account shows up twice: a debit from

@@ -33,6 +33,11 @@ interface TxnDao {
     @Query("SELECT * FROM transactions WHERE smsId = :id LIMIT 1")
     suspend fun bySmsId(id: Long): Txn?
 
+    /** One inbox message is one payment: keeps the earliest row for each message id. */
+    @Query("""DELETE FROM transactions WHERE smsId IS NOT NULL
+              AND id NOT IN (SELECT MIN(id) FROM transactions WHERE smsId IS NOT NULL GROUP BY smsId)""")
+    suspend fun deleteRepeatedInboxRows(): Int
+
     @Query("UPDATE transactions SET category = :c WHERE LOWER(merchant) = LOWER(:m)")
     suspend fun recategorize(m: String, c: String)
 

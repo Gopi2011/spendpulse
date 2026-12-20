@@ -1,8 +1,8 @@
 <resources>
     <!--
-      The app draws dark from the first frame, so the window behind it must be dark too,
-      or every launch starts with a white flash. Also avoids the platform light theme that
-      androidx.biometric cannot inflate its pre-API-29 dialog against.
+      At night the window behind the app is ink, so a dark launch does not start with a white
+      flash. The parent stays the dark platform theme: androidx.biometric cannot inflate its
+      pre-API-29 dialog against the platform light theme.
     -->
     <style name="Theme.SpendPulse" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ink</item>

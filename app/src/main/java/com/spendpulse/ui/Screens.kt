@@ -12,7 +12,7 @@ import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.core.app.NotificationManagerCompat
+import com.spendpulse.security.Access
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -768,6 +768,28 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
 
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { AlertFloorCard(vm) }
+        item { Text("Appearance", style = MaterialTheme.typography.titleMedium) }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.values().forEach { m ->
+                            FilterChip(
+                                selected = ThemePref.mode == m,
+                                onClick = { ThemePref.set(ctx, m) },
+                                label = { Text(m.label) }
+                            )
+                        }
+                    }
+                    Text(
+                        "System follows your phone's light or dark setting.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
         item { Text("Security", style = MaterialTheme.typography.titleMedium) }
         item {
             Card(Modifier.fillMaxWidth()) {
@@ -990,12 +1012,12 @@ private fun localNoonOffset(): Long {
 fun TrackingCard() {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
+    var late by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
-    val sms = remember(tick) {
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
-    }
-    val listener = remember(tick) { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
+    // Some phones record the change a moment after Settings closes, so look once more.
+    LaunchedEffect(tick) { kotlinx.coroutines.delay(1_200); late++ }
+    val sms = remember(tick, late) { Access.sms(ctx) }
+    val listener = remember(tick, late) { Access.notifications(ctx) }
 
     if (sms && listener) {
         Text("● Auto-tracking on · bank SMS and UPI alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -1007,6 +1029,9 @@ fun TrackingCard() {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text("Finish setup for automatic tracking", style = MaterialTheme.typography.titleSmall)
+            // Says which one is still off, so a permission that was granted is visibly ticked.
+            AccessLine("Bank SMS access", sms)
+            AccessLine("UPI notification access", listener)
             Button({ guide = true }, Modifier.padding(top = 8.dp), shape = CircleShape) { Text("Show me how, step by step") }
             if (!sms) TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
@@ -1025,6 +1050,16 @@ fun TrackingCard() {
             )
         }
     }
+}
+
+@Composable
+private fun AccessLine(label: String, on: Boolean) {
+    Text(
+        (if (on) "\u2713 " else "\u2717 ") + label + (if (on) " is on" else " is still off"),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(top = 4.dp)
+    )
 }
 
 /**
@@ -1225,10 +1260,10 @@ fun MerchantMark(merchant: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
 fun SmallPaymentsNotice() {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
+    var late by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
-    val listening = remember(tick) {
-        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
-    }
+    LaunchedEffect(tick) { kotlinx.coroutines.delay(1_200); late++ }
+    val listening = remember(tick, late) { Access.notifications(ctx) }
     if (listening) return
 
     Card(

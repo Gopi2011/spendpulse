@@ -66,8 +66,8 @@ object Telemetry {
         if (PROJECT_ID.isBlank() || API_KEY.isBlank() || !enabled(ctx)) return
         try {
             val id = installId(ctx)
-            val sms = ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
-            val listener = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+            val sms = com.spendpulse.security.Access.sms(ctx)
+            val listener = com.spendpulse.security.Access.notifications(ctx)
             val fields = JSONObject()
                 .put("name", str(name(ctx)))
                 .put("build", int(build(ctx)))

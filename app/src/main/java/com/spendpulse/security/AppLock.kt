@@ -12,6 +12,8 @@ class AppLock(ctx: Context) {
     private val p = ctx.getSharedPreferences("lock", Context.MODE_PRIVATE)
 
     val hasPin: Boolean get() = p.contains("hash")
+    /** Digits in the stored PIN. A PIN made before PINs became 4 digits has no length saved and was 6. */
+    val pinLength: Int get() = p.getInt("len", LEGACY_PIN_LENGTH)
     var onboarded: Boolean
         get() = p.getBoolean("onboarded", false)
         set(v) { p.edit().putBoolean("onboarded", v).apply() }
@@ -26,6 +28,7 @@ class AppLock(ctx: Context) {
     fun setPin(pin: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         p.edit()
+            .putInt("len", pin.length)
             .putString("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
             .putString("hash", Base64.encodeToString(hash(pin, salt), Base64.NO_WRAP))
             .apply()
@@ -41,5 +44,10 @@ class AppLock(ctx: Context) {
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
             .generateSecret(PBEKeySpec(pin.toCharArray(), salt, 60_000, 256)).encoded
 
-    companion object { const val PIN_LENGTH = 6 }
+    companion object {
+        /** Length of a new PIN: short enough to remember. */
+        const val PIN_LENGTH = 4
+        /** What every PIN made before the change is, so those people can still unlock. */
+        const val LEGACY_PIN_LENGTH = 6
+    }
 }

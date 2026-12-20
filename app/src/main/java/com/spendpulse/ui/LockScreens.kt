@@ -64,6 +64,7 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var fails by remember { mutableIntStateOf(0) }
+    val pinLength = remember { lock.pinLength }
     var blockedUntil by remember { mutableLongStateOf(0L) }
     val bio = lock.biometricEnabled && canUseBiometric(activity)
     var kindKey by remember { mutableStateOf(lock.biometricKind) }
@@ -77,9 +78,9 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
     LaunchedEffect(Unit) { if (bio) promptBiometric(activity, onUnlock) }
 
     fun digit(c: Char) {
-        if (System.currentTimeMillis() < blockedUntil || pin.length >= AppLock.PIN_LENGTH) return
+        if (System.currentTimeMillis() < blockedUntil || pin.length >= pinLength) return
         pin += c
-        if (pin.length == AppLock.PIN_LENGTH) {
+        if (pin.length == pinLength) {
             if (lock.verify(pin)) onUnlock()
             else {
                 pin = ""; fails++
@@ -117,7 +118,7 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
             }
         }
         Spacer(Modifier.height(16.dp))
-        PinDots(pin.length)
+        PinDots(pin.length, pinLength)
         Text(error ?: " ", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
         PinPad(size = 62.dp, onDigit = ::digit) { pin = pin.dropLast(1) }
     }

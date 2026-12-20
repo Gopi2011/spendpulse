@@ -39,6 +39,7 @@ class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
     private var onboarded by mutableStateOf(true)
     private var stoppedAt = 0L
+    private var importing = false
 
     // Registered as a field, which is the supported point in the lifecycle to do it.
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -58,6 +59,8 @@ class MainActivity : FragmentActivity() {
         } catch (_: Throwable) {
         }
 
+        ThemePref.load(applicationContext)
+        clearRepeatedRowsOnce()
         MerchantIcons.load(applicationContext)
         CategoryStore.load(applicationContext)
         lock = AppLock(applicationContext)
@@ -155,10 +158,34 @@ class MainActivity : FragmentActivity() {
     private fun importOldMessagesOnce() {
         try {
             val prefs = getSharedPreferences("app", MODE_PRIVATE)
-            if (prefs.getBoolean("old_sms_imported", false)) return
+            // Start-up and the permission result both land here, and the saved flag is only set
+            // once a read finishes, so without `importing` a second read ran alongside the first.
+            if (prefs.getBoolean("old_sms_imported", false) || importing) return
+            importing = true
             lifecycleScope.launch {
-                val n = SmsImporter.run(applicationContext, (application as SpendApp).repo, System.currentTimeMillis() - 90L * 86_400_000L)
-                if (n >= 0) prefs.edit().putBoolean("old_sms_imported", true).apply()
+                try {
+                    val n = SmsImporter.run(applicationContext, (application as SpendApp).repo, System.currentTimeMillis() - 90L * 86_400_000L)
+                    if (n >= 0) prefs.edit().putBoolean("old_sms_imported", true).apply()
+                } finally {
+                    importing = false
+                }
+            }
+        } catch (_: Throwable) {
+            importing = false
+        }
+    }
+
+    /** One time: removes copies of an inbox message that an earlier build saved twice. */
+    private fun clearRepeatedRowsOnce() {
+        try {
+            val prefs = getSharedPreferences("app", MODE_PRIVATE)
+            if (prefs.getBoolean("inbox_repeats_cleared", false)) return
+            lifecycleScope.launch {
+                try {
+                    (application as SpendApp).repo.removeRepeatedInboxRows()
+                    prefs.edit().putBoolean("inbox_repeats_cleared", true).apply()
+                } catch (_: Throwable) {
+                }
             }
         } catch (_: Throwable) {
         }

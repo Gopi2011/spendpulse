@@ -15,6 +15,28 @@ android {
         // The GitHub build number, so the admin page can tell which build a phone runs.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
+        // 64-bit ARM only: every phone sold in the last several years. Add "armeabi-v7a" back
+        // here if a friend has an old 32-bit phone that will not install the app.
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
+    buildTypes {
+        release {
+            // Strips every class and resource nothing uses. material-icons-extended ships
+            // thousands of icons and the app uses a handful.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Installed straight from GitHub rather than the Play Store, so it is signed with
+            // the debug key, exactly as the debug build was.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    packaging {
+        // From Android 6 an APK may store native libraries uncompressed, which is what AGP does
+        // by default, and that makes the file much bigger (the text reader's libraries are large).
+        // Compressed, the file is smaller; the phone unpacks them at install.
+        jniLibs { useLegacyPackaging = true }
+        resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin")
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -39,7 +61,10 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     // No-typing capture: on-device bill OCR and a no-permission UPI QR scanner.
-    implementation("com.google.mlkit:text-recognition:16.0.1")
+    // The Play Services copy: the model is downloaded once by Google Play Services (see the
+    // manifest meta-data) instead of being bundled in the APK, which is the biggest single saving.
+    // To bundle it again for fully offline use: com.google.mlkit:text-recognition:16.0.1
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")

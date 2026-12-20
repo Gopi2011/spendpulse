@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Show the SDK the runner already has
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          ls "$ANDROID_HOME/build-tools" || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # The shrunk build (R8 + resource shrinking): much smaller than the unshrunk debug one.
+      - name: Build APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      # Kept as app-debug.apk so the download links already shared keep working.
+      - name: Name the file
+        run: cp app/build/outputs/apk/release/app-release.apk app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spendpulse-debug-apk
+          path: app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: SpendPulse build ${{ github.run_number }}
+          files: app-debug.apk
+          make_latest: true

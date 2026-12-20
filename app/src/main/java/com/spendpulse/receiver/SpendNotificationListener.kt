@@ -14,15 +14,34 @@ import kotlinx.coroutines.launch
 class SpendNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** When each notification (by its key and text) was last read, to spot the same one posted again. */
+    private val seen = HashMap<String, Long>()
+
+    private fun postedBefore(key: String, text: String): Boolean = synchronized(seen) {
+        val now = System.currentTimeMillis()
+        seen.values.removeAll { now - it > REPOST_MS }
+        val id = "$key|$text"
+        val again = seen.containsKey(id)
+        seen[id] = now
+        again
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in TxnParser.appPackages) return
+        // The bundle header that repeats the lines of the notifications beneath it.
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = sbn.notification.extras
         val text = listOfNotNull(
             extras.getCharSequence(Notification.EXTRA_TITLE),
             extras.getCharSequence(Notification.EXTRA_TEXT)
         ).joinToString(". ")
         val parsed = TxnParser.parse(text) ?: return
+        // Payment apps re-post one notification as it changes ("Paying...", "Paid"). Same
+        // notification, same words, inside a minute: it is the one payment already counted.
+        if (postedBefore(sbn.key, text)) return
         val repo = (applicationContext as SpendApp).repo
         scope.launch { repo.ingest(parsed, Source.NOTIFICATION) }
     }
+
+    private companion object { const val REPOST_MS = 60_000L }
 }

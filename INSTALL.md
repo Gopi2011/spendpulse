@@ -22,6 +22,11 @@ Android blocks apps from outside the Play Store until you allow it:
 Settings > Apps > Special app access > Install unknown apps > pick your browser > Allow.
 Then open the link (or scan the QR) and tap the downloaded file.
 
+## Which file is published
+The GitHub build runs `assembleRelease` (R8 shrinking on) and publishes it under the old name
+`app-debug.apk`, so links that were already shared keep working. It is still signed with the
+debug key. Locally, `./gradlew assembleDebug` gives the unshrunk build.
+
 ## Debug vs release
 `app-debug.apk` is signed with Android's shared debug key. It installs fine for testing but
 cannot go on the Play Store, and a phone will not upgrade between a debug and a release build.
