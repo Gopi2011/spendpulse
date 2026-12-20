@@ -148,7 +148,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
             }
         }
     }
-    if (showAdd) AddCashDialog({ showAdd = false }) { a, w, at -> vm.addCash(a, w, at); showAdd = false }
+    if (showAdd) AddCashDialog({ showAdd = false }, { a, w, at -> vm.addCash(a, w, at); showAdd = false })
     sheetTxn?.let { t ->
         TxnSheet(t, vm, onDismiss = { vm.selected.value = null }) { tab = 1 }
     }
