@@ -69,6 +69,9 @@ class SpendApp : Application() {
         // receiver must already know which payees are the user's own accounts.
         try { com.spendpulse.data.OwnAccounts.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.CategoryStore.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.MoneyPlan.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.NotDuplicates.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.PendingLabels.load(this) } catch (_: Throwable) {}
         try {
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(
                 NotificationChannel(CHANNEL, "New transactions", NotificationManager.IMPORTANCE_DEFAULT)
@@ -78,6 +81,11 @@ class SpendApp : Application() {
         // Budgets are checked once a day in the background, so an overrun reaches you
         // without having to open the app.
         com.spendpulse.work.BudgetWorker.schedule(this)
+        // App health for the admin page, on its own thread so start-up never waits on it.
+        Thread {
+            val count = try { AppDatabase.get(this).dao().countBlocking() } catch (_: Throwable) { -1 }
+            Telemetry.report(this, count)
+        }.apply { isDaemon = true }.start()
     }
 
     /** Heads-up for every new payment. Amounts are hidden on the lock screen. */
@@ -96,8 +104,32 @@ class SpendApp : Application() {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicView)
                 .setContentIntent(open).setAutoCancel(true).build()
             NotificationManagerCompat.from(this).notify(t.id.toInt(), n)
+            salaryNudge(t)
         } catch (_: Throwable) {
         }
+    }
+
+    /**
+     * A big credit while a payday plan exists: one more notification with the plan's numbers,
+     * so the split happens on payday rather than when the money has already gone.
+     */
+    private fun salaryNudge(t: Txn) {
+        val plan = com.spendpulse.data.MoneyPlan.plan.value
+        if (t.isDebit || t.excluded || plan.items.isEmpty() || t.amountPaise < 10_000_00L) return
+        val income = if (plan.incomePaise > 0) plan.incomePaise else t.amountPaise
+        val setAside = plan.items.sumOf { it.paise }
+        val n = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setContentTitle("Payday: " + rupees(t.amountPaise) + " arrived")
+            .setContentText("Set aside " + rupees(setAside) + " first. " + rupees((income - setAside).coerceAtLeast(0)) + " is yours to spend this month.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                plan.items.joinToString("\n") { it.name + ": " + rupees(it.paise) } +
+                    "\n" + rupees((income - setAside).coerceAtLeast(0)) + " free to spend this month."
+            ))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true).build()
+        NotificationManagerCompat.from(this).notify(-1 - t.id.toInt(), n)
     }
 
     companion object { const val CHANNEL = "transactions" }

@@ -70,10 +70,13 @@ class TxnRepository(
             )
             return false
         }
+        // A category and note the user picked when they scanned this payee's QR to pay.
+        val pending = if (source != Source.IMPORT) PendingLabels.take(p.vpa) else null
         val fresh = Txn(
             amountPaise = p.amountPaise, isDebit = p.isDebit, merchant = p.merchant,
             account = p.account, utr = p.utr, timestamp = now,
-            category = chooseCategory(p.merchant, p.vpa), source = source, smsId = smsId,
+            category = pending?.category ?: chooseCategory(p.merchant, p.vpa), source = source, smsId = smsId,
+            note = pending?.note.orEmpty(),
             vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )
         // A payee the user has said is their own account never counts as spending.
@@ -202,6 +205,12 @@ class TxnRepository(
     }
 
     suspend fun bySmsId(id: Long): Txn? = dao.bySmsId(id)
+
+    /** The second of a double charge: left out of spending, with a note saying why. Undo with Count it again. */
+    suspend fun markDuplicate(t: Txn) {
+        dao.setExcluded(t.id, true)
+        if (t.note.isBlank()) dao.setNote(t.id, "Duplicate entry")
+    }
 
     /**
      * Gives a payee a name of the user's choosing. With a UPI handle or a real merchant name

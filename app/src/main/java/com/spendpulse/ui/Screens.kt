@@ -96,6 +96,9 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
     var changingPin by remember { mutableStateOf(false) }
+    // The Quick Settings tile asks for "Add cash" to open the next time the app is on screen.
+    val openCash by QuickAddBus.openCash.collectAsState()
+    LaunchedEffect(openCash) { if (openCash) { tab = 0; showAdd = true; QuickAddBus.openCash.value = false } }
     val d by vm.state.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val sheetTxn by vm.sheetTxn.collectAsStateWithLifecycle()
@@ -156,10 +159,15 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
     val ctx = LocalContext.current
     // Dot colours follow the category order, so a category keeps its colour across the charts.
     val allCategories by CategoryStore.all.collectAsState()
+    // A voice phrase or a scanned bill opens the Add cash sheet already filled in.
+    var prefill by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var payTarget by remember { mutableStateOf<com.spendpulse.parser.UpiTarget?>(null) }
+    Box {
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         item { TrackingCard() }
         item { SmallPaymentsNotice() }
+        item { ChargedTwiceCard(vm) }
         item { NoteNudge(d, vm) }
         item { HeroBlock(d, budgets["Total"]) }
         item { CardsRow(vm) { onTab(1) } }
@@ -170,20 +178,36 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
                 FilledTonalButton({ vm.export { shareCsv(ctx, it) } }, Modifier.weight(1f)) { Text("⇪ Export") }
             }
         }
+        item {
+            QuickCaptureRow(
+                onVoice = { q -> prefill = (q.amountPaise / 100).toString() to q.merchant },
+                onBill = { b -> prefill = (b.amountPaise?.let { (it / 100).toString() } ?: "") to (b.merchant ?: "") },
+                onScanPay = { t -> payTarget = t }
+            )
+        }
         item { DayByDay(d, allCategories) { t -> vm.selected.value = t.id } }
-        item { StatsRow(d, budgets["Total"]) }
+        item {
+            val plan by com.spendpulse.data.MoneyPlan.plan.collectAsState()
+            StatsRow(d, budgets["Total"], planSummary(d, plan)?.leftToSpend)
+        }
         item { MoneyFlow(d) }
         item {
             val people by vm.people.collectAsStateWithLifecycle()
             PeopleOrbit(people) { p -> vm.showPerson(p); onTab(1) }
         }
         item { RecurringCard(vm) }
+        item { BankChargesCard(vm) { onTab(1) } }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
             RecentCard(d.txns.take(5), subs.map { it.merchant }, { vm.selected.value = it }) { onTab(1) }
         }
         item { TopMerchants(d.topMerchants) }
         item { Spacer(Modifier.height(72.dp)) }
+    }
+    prefill?.let { (amt, who) ->
+        AddCashDialog({ prefill = null }, { a, w, at -> vm.addCash(a, w, at); prefill = null }, amt, who)
+    }
+    payTarget?.let { t -> ScanPayDialog(t) { payTarget = null } }
     }
 }
 
@@ -265,10 +289,10 @@ private fun Chip(text: String, tint: androidx.compose.ui.graphics.Color? = null)
 
 /** Two numbers people check daily: what is safe to spend, and how many days cost nothing. */
 @Composable
-fun StatsRow(d: Dashboard, limit: Long?) {
-    // Without a budget, the month's income is the ceiling. Without either, there is nothing
-    // honest to divide, so the tile says what would make it work.
-    val ceiling = limit ?: d.income.takeIf { it > 0 }
+fun StatsRow(d: Dashboard, limit: Long?, planLeft: Long? = null) {
+    // A payday plan knows best what is left; then a budget; then the month's income. Without
+    // any of them there is nothing honest to divide, so the tile says what would make it work.
+    val ceiling = planLeft?.let { it + d.spent } ?: limit ?: d.income.takeIf { it > 0 }
     val perDay = d.spent / d.elapsedDays.coerceAtLeast(1)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         if (d.isCurrentMonth) {
@@ -476,6 +500,8 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 modifier = Modifier.padding(top = 6.dp)
             )
 
+            PlanChips(t)
+
             SheetLabel("Note")
             OutlinedTextField(
                 note, { note = it }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
@@ -638,6 +664,7 @@ fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel) {
     val keys = listOf("Total") + CategoryStore.all.collectAsState().value
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
+        item { PaydayPlanCard(d) }
         items(keys) { key ->
             val limit = budgets[key]
             val spent = if (key == "Total") d.spent else d.byCategory.firstOrNull { it.first == key }?.second ?: 0L
@@ -806,9 +833,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                         Column(Modifier.weight(1f)) {
                             Text("Show merchant icons")
                             Text(
-                                "Fetches each shop's own icon. This is the only thing SpendPulse " +
-                                    "sends over the internet, and only the shop's web address is sent. " +
-                                    "Turn it off to keep the app fully offline.",
+                                "Fetches each shop's own icon. Only the shop's web address is sent.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -816,6 +841,27 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                         Switch(
                             checked = MerchantIcons.enabled,
                             onCheckedChange = { MerchantIcons.set(ctx, it) }
+                        )
+                    }
+                    var health by remember { mutableStateOf(com.spendpulse.Telemetry.enabled(ctx)) }
+                    if (com.spendpulse.Telemetry.PROJECT_ID.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Send app health to the developer")
+                            Text(
+                                "Build, phone model, whether SMS and notification access are on, how many " +
+                                    "payments were found, and crash reports. Never amounts, shops, banks or messages.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = health, onCheckedChange = { health = it; com.spendpulse.Telemetry.setEnabled(ctx, it) })
+                    }
+                    if (health && com.spendpulse.Telemetry.PROJECT_ID.isNotBlank()) {
+                        var who by remember { mutableStateOf(com.spendpulse.Telemetry.name(ctx)) }
+                        OutlinedTextField(
+                            who, { who = it; com.spendpulse.Telemetry.setName(ctx, it) },
+                            Modifier.fillMaxWidth().padding(top = 6.dp), shape = MaterialTheme.shapes.small,
+                            label = { Text("Your name for the developer (optional)") }, singleLine = true
                         )
                     }
                     TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
@@ -836,9 +882,12 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun AddCashDialog(onDismiss: () -> Unit, onSave: (Double, String, Long) -> Unit) {
-    var amt by remember { mutableStateOf("") }
-    var who by remember { mutableStateOf("") }
+fun AddCashDialog(
+    onDismiss: () -> Unit, onSave: (Double, String, Long) -> Unit,
+    initialAmount: String = "", initialMerchant: String = ""
+) {
+    var amt by remember { mutableStateOf(initialAmount) }
+    var who by remember { mutableStateOf(initialMerchant) }
     var err by remember { mutableStateOf(false) }
     // Cash is usually entered after the fact, so the date has to be editable.
     var at by remember { mutableLongStateOf(System.currentTimeMillis()) }

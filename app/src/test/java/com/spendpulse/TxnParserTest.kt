@@ -197,4 +197,30 @@ class TxnParserTest {
         assertEquals("Bank of Baroda", TxnParser.bankOf("VM-BOBTXN"))
         assertEquals("SBI", TxnParser.bankOf("AD-SBIUPI-S"))
     }
+
+    @Test fun bankChargesAreNamedForWhatTheyAre() {
+        val cases = mapOf(
+            "Rs.17.70 debited from A/c XX1234 towards SMS alert charges for the quarter. -SBI" to "SMS alerts",
+            "Rs.590.00 debited from a/c **4821 on 15-12-26 towards Non Maintenance of Minimum Average Balance charges." to "Low balance penalty",
+            "Your Acct XX1156 is debited with INR 21.00 for ATM transaction charges on 14-Dec-26." to "ATM fee",
+            "Rs.1,300.00 debited to your HDFC Bank Credit Card XX4821 towards Late Payment Fee." to "Late fee",
+            "INR 2,341.50 debited towards Finance Charges on your ICICI Bank Credit Card XX0099" to "Interest charged"
+        )
+        for ((sms, kind) in cases) {
+            val p = TxnParser.parse(sms, "VM-SBIINB")!!
+            assertEquals(TxnParser.CHARGE_PREFIX + " \u00b7 " + kind, p.merchant)
+            assertEquals(false, p.isPerson)
+        }
+    }
+
+    @Test fun ordinaryPaymentsAreNotCharges() {
+        listOf(
+            "Rs.450.00 spent on HDFC Bank Card x4821 at SWIGGY on 2026-12-19. Not you? Call 18002586161 to block",
+            "Rs 2000.00 withdrawn at ATM S1ANBN12 from A/c XX1156 on 18-Dec-26. Avl Bal Rs 10,234.00",
+            "INR 999.00 debited from A/c XX9921 for annual membership AMAZON PRIME. UPI Ref 412311112222"
+        ).forEach { sms ->
+            val m = TxnParser.parse(sms, "VM-HDFCBK")?.merchant.orEmpty()
+            assertEquals(false, m.startsWith(TxnParser.CHARGE_PREFIX))
+        }
+    }
 }

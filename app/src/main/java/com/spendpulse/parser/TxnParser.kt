@@ -251,6 +251,29 @@ object TxnParser {
         return shouted ?: "Unknown"
     }
 
+    /** Every bank charge reads the same on screen: "Bank charge · <what>". The Home card finds them by this. */
+    const val CHARGE_PREFIX = "Bank charge"
+
+    /**
+     * Fees the bank took rather than money the user spent: SMS alert fees, ATM fees,
+     * minimum-balance penalties, card annual fees, late fees, bounce charges, interest.
+     * Returns a short label for what it was, or null. Checked in order, most specific first.
+     */
+    private val chargeKinds: List<Pair<Regex, String>> = listOf(
+        Regex("""(?i)\b(sms|alert)s?\s*(alert\s*)?(charges?|fees?)""") to "SMS alerts",
+        Regex("""(?i)\b(min(imum)?\.?\s*(avg\.?\s*|average\s*)?bal(ance)?|non[-\s]?maint\w*|mab|amb)\b[^.]{0,30}?(charges?|penalty|fees?)""") to "Low balance penalty",
+        Regex("""(?i)\batm\b[^.]{0,30}?(charges?|fees?)""") to "ATM fee",
+        Regex("""(?i)\b(late\s*(payment)?|overdue)\s*(fees?|charges?)""") to "Late fee",
+        Regex("""(?i)\b(annual|renewal|joining|amc)\s*(fees?|charges?)""") to "Card annual fee",
+        Regex("""(?i)\b(cheque|chq|ecs|nach|mandate|emi)\s*(bounce|return|dishono(u)?r)\w*""") to "Bounce charge",
+        Regex("""(?i)\b(finance|interest)\s*charges?|\binterest\s*(debited|charged)""") to "Interest charged",
+        Regex("""(?i)\b(over\s*limit|forex\s*mark[-\s]?up|cross[-\s]?currency)\s*(fees?|charges?)?""") to "Card fee",
+        Regex("""(?i)\b(debit\s*card|card)\s*(issuance|replacement)\s*(fees?|charges?)""") to "Card fee",
+        Regex("""(?i)\b(service|processing|convenience)\s*(charges?|fees?)\b[^.]{0,20}?(debited|levied|recovered)""") to "Service charge"
+    )
+
+    fun chargeKindOf(text: String): String? = chargeKinds.firstOrNull { it.first.containsMatchIn(text) }?.second
+
     fun parse(text: String, sender: String? = null): ParsedTxn? {
         if (text.contains("OTP", ignoreCase = true)) return null
         val amount = (amountRx.find(text) ?: bareAmountRx.find(text))
@@ -268,11 +291,15 @@ object TxnParser {
             (isDebit && isCredit && debitRx.find(text)!!.range.first < creditRx.find(text)!!.range.first)
         val local = vpa?.substringBefore('@')
         val handleIsPhone = local != null && phoneRx.matches(local)
-        val merchant = merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
+        // A fee the bank took has no shop behind it; name it for what it was.
+        val charge = if (debitFirst && vpa == null) chargeKindOf(text) else null
+        val merchant = if (charge != null) "$CHARGE_PREFIX \u00b7 $charge"
+            else merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
 
         // Treat it as a person when the handle is a phone number, when the payee itself is one,
         // or when there is a UPI handle and no known shop name behind it.
         val person = when {
+            charge != null -> false
             local != null && phoneRx.matches(local) -> true
             phoneRx.containsMatchIn(merchant) -> true
             vpa != null && Categorizer.categorize(merchant) == "Other" -> true

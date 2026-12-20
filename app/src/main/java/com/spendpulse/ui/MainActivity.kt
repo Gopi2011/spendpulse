@@ -89,6 +89,20 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        handleQuickAdd(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleQuickAdd(intent)
+    }
+
+    /** The Quick Settings tile opens the app straight to Add cash. */
+    private fun handleQuickAdd(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_QUICK_ADD, false) == true) {
+            com.spendpulse.ui.QuickAddBus.openCash.value = true
+        }
     }
 
     private fun showCrashReport(report: String) {
@@ -163,5 +177,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    companion object { const val LOCK_AFTER_MS = 30_000L }
+    companion object {
+        const val LOCK_AFTER_MS = 30_000L
+        const val EXTRA_QUICK_ADD = "quick_add_cash"
+    }
 }

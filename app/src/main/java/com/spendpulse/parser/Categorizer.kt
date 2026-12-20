@@ -29,7 +29,8 @@ object Categorizer {
         "Commute" to listOf(
             "uber", "ola", "olacabs", "rapido", "namma yatri", "bluesmart", "metro", "bmtc",
             "best bus", "fastag", "toll", "parking", "petrol", "diesel", "fuel", "indian oil",
-            "iocl", "hpcl", "bharat petroleum", "bpcl", "shell", "nayara", "cab", "taxi"
+            "iocl", "hpcl", "bharat petroleum", "bpcl", "shell", "nayara", "cab", "taxi",
+            "auto", "autorickshaw", "auto rickshaw", "rickshaw", "share auto", "bus"
         ),
         "Travel" to listOf(
             "irctc", "makemytrip", "goibibo", "cleartrip", "yatra", "ixigo", "easemytrip",
@@ -38,6 +39,7 @@ object Categorizer {
             "booking.com", "agoda", "thomas cook", "airport", "railway"
         ),
         "Bills" to listOf(
+            "bank charge",
             "bescom", "tneb", "tangedco", "msedcl", "mahadiscom", "bses", "tata power",
             "adani electricity", "apspdcl", "tsspdcl", "cesc", "electricity", "water board",
             "bwssb", "indane", "hp gas", "bharat gas", "mahanagar gas", "lpg", "jio", "airtel",

@@ -12,7 +12,8 @@ android {
         applicationId = "com.spendpulse"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        // The GitHub build number, so the admin page can tell which build a phone runs.
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
@@ -37,6 +38,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // No-typing capture: on-device bill OCR and a no-permission UPI QR scanner.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.room:room-runtime:2.6.1")

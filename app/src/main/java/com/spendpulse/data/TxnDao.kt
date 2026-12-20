@@ -41,6 +41,10 @@ interface TxnDao {
         vpa: String?, isPerson: Boolean, merchant: String
     )
 
+    /** Plain count for the health report; called from a background thread. */
+    @Query("SELECT COUNT(*) FROM transactions")
+    fun countBlocking(): Int
+
     @Query("UPDATE transactions SET merchant = :name WHERE id = :id")
     suspend fun setMerchant(id: Long, name: String)
 

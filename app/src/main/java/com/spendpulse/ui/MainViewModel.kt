@@ -122,6 +122,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * how many separate months have a payment within 12% of it, so one odd payment to the same shop
      * does not hide a real subscription.
      */
+    /**
+     * The same amount to the same payee twice within ten minutes, with nothing (a different
+     * UPI reference) proving they are separate. Usually a double tap or a retried payment that
+     * went through both times. Last 30 days only; pairs the user cleared stay cleared.
+     */
+    val chargedTwice = combine(repo.all, com.spendpulse.data.NotDuplicates.pairs) { list, cleared ->
+        val since = System.currentTimeMillis() - 30L * 86_400_000L
+        list.asSequence()
+            .filter { it.isDebit && !it.excluded && it.timestamp >= since && !it.merchant.equals("Unknown", true) }
+            .groupBy { com.spendpulse.data.OwnAccounts.keyOf(it) to it.amountPaise }
+            .values.flatMap { same ->
+                same.sortedBy { it.timestamp }.zipWithNext().filter { (a, b) ->
+                    b.timestamp - a.timestamp <= 10 * 60_000L &&
+                        (a.utr == null || b.utr == null || a.utr != b.utr) &&
+                        com.spendpulse.data.NotDuplicates.keyOf(a.id, b.id) !in cleared
+                }
+            }
+            .sortedByDescending { it.second.timestamp }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun keepBoth(a: Txn, b: Txn) = com.spendpulse.data.NotDuplicates.add(a.id, b.id)
+    fun dropDuplicate(extra: Txn) = viewModelScope.launch { repo.markDuplicate(extra) }
+
+    /** What the bank itself took this calendar year, by kind: SMS fees, penalties, late fees. */
+    val bankCharges = repo.all.map { list ->
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        list.filter {
+            it.isDebit && !it.excluded && it.timestamp >= cal.timeInMillis &&
+                it.merchant.startsWith(com.spendpulse.parser.TxnParser.CHARGE_PREFIX)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val recurring = repo.all.map { list ->
         list.filter { it.isDebit }.groupBy { it.merchant }.mapNotNull { (merchant, l) ->
             val best = l.map { candidate ->
