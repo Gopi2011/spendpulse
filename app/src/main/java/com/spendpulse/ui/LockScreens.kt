@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,13 +29,15 @@ import com.spendpulse.security.promptBiometric
 
 @Composable
 fun PinDots(filled: Int, total: Int = AppLock.PIN_LENGTH) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    val on = MaterialTheme.colorScheme.primary
+    val off = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         repeat(total) { i ->
+            val full = i < filled
             Box(
-                Modifier.size(14.dp).background(
-                    if (i < filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-                    CircleShape
-                )
+                Modifier.size(16.dp)
+                    .background(if (full) on else Color.Transparent, CircleShape)
+                    .border(2.dp, if (full) on else off, CircleShape)
             )
         }
     }
@@ -43,9 +46,9 @@ fun PinDots(filled: Int, total: Int = AppLock.PIN_LENGTH) {
 @Composable
 fun PinPad(size: Dp = 72.dp, onDigit: (Char) -> Unit, onDelete: () -> Unit) {
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         keys.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 row.forEach { k ->
                     if (k.isEmpty()) Spacer(Modifier.size(size))
                     else FilledTonalButton(
@@ -96,8 +99,13 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
+        Box(
+            Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary) }
+        Spacer(Modifier.height(16.dp))
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
-        Text("SpendPulse is locked", style = MaterialTheme.typography.bodyMedium,
+        Text("Enter your $pinLength-digit PIN", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (bio) {
             Spacer(Modifier.height(20.dp))

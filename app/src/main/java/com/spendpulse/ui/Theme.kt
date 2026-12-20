@@ -39,30 +39,30 @@ object ThemePref {
     }
 }
 
-/** Ink-violet ground, marigold as the one bold surface. */
+/** Warm ink ground, marigold as the one bold surface. */
 private val Dark = darkColorScheme(
-    primary = Color(0xFFFFB323),              // marigold: hero block, active tab
-    onPrimary = Color(0xFF1A1206),
-    primaryContainer = Color(0xFF1F1830),
-    onPrimaryContainer = Color(0xFFF2EDFA),
+    primary = Color(0xFFFFB547),              // marigold: hero block, active tab
+    onPrimary = Color(0xFF2A1A00),
+    primaryContainer = Color(0xFF3A2B10),     // setup card, active tab pill
+    onPrimaryContainer = Color(0xFFFFE2B0),
     secondary = Color(0xFF9B7BFF),            // iris: charts
-    secondaryContainer = Color(0xFF1F1830),   // tonal buttons
-    onSecondaryContainer = Color(0xFFF2EDFA),
-    tertiary = Color(0xFF4FE0A8),             // mint: income, under budget
-    background = Color(0xFF0C0912),
-    onBackground = Color(0xFFF2EDFA),
-    surface = Color(0xFF161122),
-    onSurface = Color(0xFFF2EDFA),
-    surfaceVariant = Color(0xFF1F1830),
-    onSurfaceVariant = Color(0xFF9A90B0),
-    surfaceContainer = Color(0xFF161122),
-    surfaceContainerHigh = Color(0xFF1F1830),
-    surfaceContainerHighest = Color(0xFF161122),
-    outline = Color(0xFF2B2340),
-    outlineVariant = Color(0xFF2B2340),
-    error = Color(0xFFFF4D6D),
-    errorContainer = Color(0xFF3A1020),
-    onErrorContainer = Color(0xFFFFD9E0)
+    secondaryContainer = Color(0xFF2A251C),   // tonal buttons
+    onSecondaryContainer = Color(0xFFF3EDE3),
+    tertiary = Color(0xFF7DD39A),             // green: income, under budget, access on
+    background = Color(0xFF15120D),
+    onBackground = Color(0xFFF3EDE3),
+    surface = Color(0xFF201C15),
+    onSurface = Color(0xFFF3EDE3),
+    surfaceVariant = Color(0xFF2A251C),
+    onSurfaceVariant = Color(0xFFB0A797),
+    surfaceContainer = Color(0xFF201C15),
+    surfaceContainerHigh = Color(0xFF2A251C),
+    surfaceContainerHighest = Color(0xFF201C15),
+    outline = Color(0xFF3A3328),
+    outlineVariant = Color(0xFF3A3328),
+    error = Color(0xFFFF9A90),
+    errorContainer = Color(0xFF3A1A17),
+    onErrorContainer = Color(0xFFFFDAD6)
 )
 
 /**
@@ -70,28 +70,28 @@ private val Dark = darkColorScheme(
  * deepens to burnt amber; the hero block and the tonal containers keep the warm tint.
  */
 private val Light = lightColorScheme(
-    primary = Color(0xFFB36B00),
+    primary = Color(0xFF9A5B00),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFE8BD),
-    onPrimaryContainer = Color(0xFF2B1A00),
+    primaryContainer = Color(0xFFFBE9C9),
+    onPrimaryContainer = Color(0xFF3B2600),
     secondary = Color(0xFF6B4FD6),
-    secondaryContainer = Color(0xFFE9E3FB),
-    onSecondaryContainer = Color(0xFF241552),
-    tertiary = Color(0xFF0E8F63),
-    background = Color(0xFFFAF8FD),
-    onBackground = Color(0xFF1B1626),
+    secondaryContainer = Color(0xFFEFE9DE),
+    onSecondaryContainer = Color(0xFF1F1A14),
+    tertiary = Color(0xFF1B7A43),
+    background = Color(0xFFF7F4EE),
+    onBackground = Color(0xFF1F1A14),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B1626),
-    surfaceVariant = Color(0xFFEFEAF7),
-    onSurfaceVariant = Color(0xFF5E5675),
-    surfaceContainer = Color(0xFFE9E3F3),
-    surfaceContainerHigh = Color(0xFFEFEAF7),
+    onSurface = Color(0xFF1F1A14),
+    surfaceVariant = Color(0xFFF1EBDF),
+    onSurfaceVariant = Color(0xFF6A6257),
+    surfaceContainer = Color(0xFFEFE9DE),
+    surfaceContainerHigh = Color(0xFFF1EBDF),
     surfaceContainerHighest = Color(0xFFFFFFFF),
-    outline = Color(0xFFD5CCE4),
-    outlineVariant = Color(0xFFE2DBEE),
-    error = Color(0xFFD62F4F),
-    errorContainer = Color(0xFFFFE0E6),
-    onErrorContainer = Color(0xFF5A0A1E)
+    outline = Color(0xFFE0D8CA),
+    outlineVariant = Color(0xFFE8E1D6),
+    error = Color(0xFFB3261E),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002)
 )
 
 val DonutColors = listOf(

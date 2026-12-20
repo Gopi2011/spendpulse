@@ -7,6 +7,11 @@ import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
@@ -134,15 +139,15 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
                         icon = { Icon(icon, contentDescription = label) }, label = { Text(label) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -727,13 +732,20 @@ fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel) {
                     else {
                         val frac = (spent.toFloat() / limit).coerceIn(0f, 1f)
                         val over = spent > limit
-                        Text(
-                            "${rupees(spent)} of ${rupees(limit)}" + (if (over) " · over by ${rupees(spent - limit)}" else ""),
-                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                        )
+                        val tone = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text("${rupees(spent)} of ${rupees(limit)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (over) "${rupees(spent - limit)} over" else "${rupees(limit - spent)} left",
+                                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = tone
+                            )
+                        }
                         LinearProgressIndicator(
-                            progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            color = when { over -> MaterialTheme.colorScheme.error; frac >= 0.8f -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary }
+                            progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(8.dp),
+                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp,
+                            drawStopIndicator = {}
                         )
                     }
                 }
@@ -772,13 +784,9 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ThemeMode.values().forEach { m ->
-                            FilterChip(
-                                selected = ThemePref.mode == m,
-                                onClick = { ThemePref.set(ctx, m) },
-                                label = { Text(m.label) }
-                            )
+                            ThemeTile(m, ThemePref.mode == m, Modifier.weight(1f)) { ThemePref.set(ctx, m) }
                         }
                     }
                     Text(
@@ -1020,7 +1028,16 @@ fun TrackingCard() {
     val listener = remember(tick, late) { Access.notifications(ctx) }
 
     if (sms && listener) {
-        Text("● Auto-tracking on · bank SMS and UPI alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        val ok = MaterialTheme.colorScheme.tertiary
+        Surface(shape = CircleShape, color = ok.copy(alpha = .14f)) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(Modifier.size(8.dp).background(ok, CircleShape))
+                Text("Auto-tracking on: bank SMS and UPI alerts", style = MaterialTheme.typography.labelMedium, color = ok)
+            }
+        }
         return
     }
     // First run: open the picture guide by itself once. Afterwards it is a button away.
@@ -1031,17 +1048,16 @@ fun TrackingCard() {
     if (guide) SetupGuide { SetupGuideSeen.set(ctx); guide = false }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
-            Text("Finish setup for automatic tracking", style = MaterialTheme.typography.titleSmall)
+            Text("Finish setup for automatic tracking", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("Turn on both to add bank alerts for you.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             // Says which one is still off, so a permission that was granted is visibly ticked.
-            AccessLine("Bank SMS access", sms, if (sms) "" else Access.smsDetail(ctx))
-            AccessLine("UPI notification access", listener, if (listener) "" else Access.notificationsDetail(ctx))
-            Button({ guide = true }, Modifier.padding(top = 8.dp), shape = CircleShape) { Text("Show me how, step by step") }
-            if (!sms) TextButton(onClick = {
+            AccessRow("Bank SMS access", sms, if (sms) "" else Access.smsDetail(ctx)) {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-            }) { Text("Allow SMS access") }
-            if (!listener) TextButton(onClick = {
+            }
+            AccessRow("UPI notification access", listener, if (listener) "" else Access.notificationsDetail(ctx)) {
                 ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }) { Text("Allow UPI notification access") }
+            }
+            TextButton(onClick = { guide = true }) { Text("Show me how, step by step") }
             // Android 13 restricted notification-listener access for sideloaded apps, and
             // Android 15 did the same for SMS. The toggle stays greyed out until the user
             // taps "Allow restricted settings", which is buried in the app-info overflow menu.
@@ -1049,21 +1065,72 @@ fun TrackingCard() {
                 "Greyed out? Android blocks these for apps installed outside the Play Store. " +
                     "On that screen tap \u22EE (top right) \u2192 Allow restricted settings, then come back.",
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 6.dp)
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }
 }
 
+/** One permission: a ticked or crossed circle, what is wrong if it is off, and a button to fix it. */
 @Composable
-private fun AccessLine(label: String, on: Boolean, detail: String = "") {
-    Text(
-        (if (on) "\u2713 " else "\u2717 ") + label + (if (on) " is on" else " is still off") +
-            (if (detail.isNotEmpty()) " ($detail)" else ""),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(top = 4.dp)
-    )
+private fun AccessRow(label: String, on: Boolean, detail: String, onFix: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val tone = if (on) c.tertiary else c.error
+    Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(14.dp), color = c.surface) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(Modifier.size(28.dp).background(tone, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(if (on) Icons.Filled.Check else Icons.Filled.Close, null, Modifier.size(16.dp), tint = c.surface)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                Text(
+                    if (on) "On" else if (detail.isEmpty()) "Off" else "Off: $detail",
+                    style = MaterialTheme.typography.bodySmall, color = tone
+                )
+            }
+            if (!on) Button(onClick = onFix, shape = CircleShape) { Text("Turn on") }
+        }
+    }
+}
+
+/** A small picture of the look it picks: left half and right half show the two grounds. */
+@Composable
+private fun ThemeTile(mode: ThemeMode, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val paper = Color(0xFFF7F4EE)
+    val ink = Color(0xFF15120D)
+    val grounds = when (mode) {
+        ThemeMode.SYSTEM -> listOf(paper, ink)
+        ThemeMode.LIGHT -> listOf(paper, paper)
+        ThemeMode.DARK -> listOf(ink, ink)
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.clip(shape)
+            .background(if (selected) c.primaryContainer else Color.Transparent)
+            .border(2.dp, if (selected) c.primary else c.outline, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(10.dp))) {
+            grounds.forEach { g ->
+                val dark = g == ink
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().background(g).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(Modifier.fillMaxWidth(.7f).height(8.dp).background(if (dark) Color(0xFF5A5040) else Color(0xFFD9CFBD), RoundedCornerShape(4.dp)))
+                    Box(Modifier.fillMaxWidth().height(18.dp).background(if (dark) Color(0xFF2A251C) else Color.White, RoundedCornerShape(5.dp)))
+                }
+            }
+        }
+        Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) c.onPrimaryContainer else c.onSurface)
+    }
 }
 
 /**
