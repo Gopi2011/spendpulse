@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -91,6 +93,7 @@ fun AppRoot(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLock
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLockNow: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -111,6 +114,25 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     )
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            val masked = AmountMask.hidden
+            TopAppBar(
+                title = { Text("SpendPulse", style = MaterialTheme.typography.titleMedium) },
+                actions = {
+                    IconButton({ AmountMask.toggle() }) {
+                        Icon(
+                            if (masked) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (masked) "Show amounts" else "Hide amounts"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+        },
         bottomBar = {
             NavigationBar {
                 tabs.forEachIndexed { i, (label, icon) ->
@@ -358,12 +380,14 @@ fun RecurringCard(vm: MainViewModel) {
  */
 @Composable
 fun NoteNudge(d: Dashboard, vm: MainViewModel) {
+    // Only the single most recent untagged payment, and EMI instalments are never asked about.
     val target = remember(d.txns) {
-        d.txns.firstOrNull {
+        d.txns.filter {
             it.isDebit && it.note.isBlank() && !it.excluded &&
+                it.source != com.spendpulse.data.Source.EMI &&
                 (it.isPerson || it.category == "Other") &&
                 System.currentTimeMillis() - it.timestamp < 48L * 60 * 60 * 1000
-        }
+        }.maxByOrNull { it.timestamp }
     } ?: return
     var note by remember(target.id) { mutableStateOf("") }
     var done by remember(target.id) { mutableStateOf(false) }
@@ -421,6 +445,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
     var personName by remember(t.id) { mutableStateOf("") }
     var askRule by remember(t.id) { mutableStateOf<String?>(null) }
     var emiOpen by remember(t.id) { mutableStateOf(false) }
+    var confirmDelete by remember(t.id) { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = { vm.setNote(t, note); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -586,6 +611,16 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     Text(if (t.excluded) "Count it again" else "Leave out")
                 }
                 Button({ vm.setNote(t, note); onDismiss() }, Modifier.weight(1f), shape = CircleShape) { Text("Done") }
+            }
+            // Delete, for a stray duplicate of the same payment. Two taps so it isn't by accident.
+            TextButton(
+                { if (confirmDelete) { vm.delete(t); onDismiss() } else confirmDelete = true },
+                Modifier.fillMaxWidth().padding(top = 4.dp)
+            ) {
+                Text(
+                    if (confirmDelete) "Tap again to delete this entry" else "Delete (it's a duplicate)",
+                    color = MaterialTheme.colorScheme.error
+                )
             }
             if (emiOpen) EmiDialog(t, vm) { emiOpen = false; onDismiss() }
         }

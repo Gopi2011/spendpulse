@@ -73,6 +73,7 @@ class SpendApp : Application() {
         try { com.spendpulse.data.NotDuplicates.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.PendingLabels.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.EmiPlan.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.ui.AmountMask.load(this) } catch (_: Throwable) {}
         try {
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(
                 NotificationChannel(CHANNEL, "New transactions", NotificationManager.IMPORTANCE_DEFAULT)

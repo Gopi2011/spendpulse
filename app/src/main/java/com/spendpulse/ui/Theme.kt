@@ -60,7 +60,8 @@ private val bankColors = mapOf(
     "Standard Chartered" to 0xFF0473EA, "Citi" to 0xFF056DAE, "Amex" to 0xFF006FCF,
     "Indian Bank" to 0xFF1B3F94, "Bank of Baroda" to 0xFFF05A28, "IDBI Bank" to 0xFF0C7C4B,
     "Karnataka Bank" to 0xFFC8102E, "South Indian Bank" to 0xFF00573F,
-    "Bandhan Bank" to 0xFFE2231A, "J&K Bank" to 0xFF9B1B30, "Punjab & Sind Bank" to 0xFF8E1537
+    "Bandhan Bank" to 0xFFE2231A, "J&K Bank" to 0xFF9B1B30, "Punjab & Sind Bank" to 0xFF8E1537,
+    "Pluxee" to 0xFF1BA94C, "Sodexo" to 0xFF1BA94C
 )
 
 /** A bank's colour, or a stable colour from the app palette for one we do not know. */
@@ -86,7 +87,8 @@ private val merchantColors = mapOf(
     "bigbasket" to 0xFF84C225, "instamart" to 0xFFFC8019,
     "jio" to 0xFF3A6BFF, "airtel" to 0xFFE40000,
     "paytm" to 0xFF00BAF2, "phonepe" to 0xFF8B5CF6, "cred" to 0xFFB0B4B8,
-    "spotify" to 0xFF1DB954, "bescom" to 0xFF2FA8A0
+    "spotify" to 0xFF1DB954, "bescom" to 0xFF2FA8A0,
+    "pluxee" to 0xFF1BA94C, "sodexo" to 0xFF1BA94C
 )
 
 /** A merchant's colour: its brand hue where we know it, otherwise one fixed by its name. */

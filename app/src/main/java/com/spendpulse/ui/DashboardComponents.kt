@@ -37,12 +37,36 @@ fun indianGroup(whole: Long): String {
     return (if (neg) "-" else "") + pairs + "," + tail
 }
 
+/**
+ * One switch, read by every amount in the app. When the eye in the top bar is off, every
+ * rupee value shows as dots instead, for opening the app in public. It survives restarts.
+ */
+object AmountMask {
+    var hidden by mutableStateOf(false)
+        private set
+    private var prefs: android.content.SharedPreferences? = null
+    fun load(ctx: android.content.Context) {
+        if (prefs != null) return
+        val p = ctx.applicationContext.getSharedPreferences("amount_mask", android.content.Context.MODE_PRIVATE)
+        prefs = p
+        hidden = p.getBoolean("hidden", false)
+    }
+    fun toggle() {
+        hidden = !hidden
+        prefs?.edit()?.putBoolean("hidden", hidden)?.apply()
+    }
+}
+
+private const val MASK = "₹ ••••"
+
 fun rupees(paise: Long): String {
+    if (AmountMask.hidden) return MASK
     val r = paise / 100
     return if (r < 0) "-₹" + indianGroup(-r) else "₹" + indianGroup(r)
 }
 
 fun rupees2(paise: Long): String {
+    if (AmountMask.hidden) return MASK
     val neg = paise < 0
     val a = kotlin.math.abs(paise)
     return (if (neg) "-₹" else "₹") + indianGroup(a / 100) + "." + (a % 100).toString().padStart(2, '0')

@@ -223,9 +223,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * names the bank differently or not at all. Null when there is nothing to group on.
      */
     private fun cardKeyOf(t: Txn, sole: Map<String, String>): String? {
-        val last4 = t.account ?: t.bank?.let { sole[it] }
-        if (last4 != null) return "acct|$last4"
-        return t.bank?.let { "$it|-" }
+        // No account number anywhere for this payment means no card to show — don't invent one.
+        val last4 = t.account ?: t.bank?.let { sole[it] } ?: return null
+        return "acct|$last4"
     }
 
     /** One card per account seen this month, biggest spender first. */
@@ -300,6 +300,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun startEmi(t: Txn, months: Int, category: String) = viewModelScope.launch { repo.startEmi(t, months, category) }
     fun cancelEmi(emi: com.spendpulse.data.Emi) = viewModelScope.launch { repo.cancelEmi(emi) }
     fun toggleExcluded(t: Txn) = viewModelScope.launch { repo.toggleExcluded(t) }
+    fun delete(t: Txn) = viewModelScope.launch { repo.delete(t) }
     fun markOwnAccount(t: Txn) = viewModelScope.launch { repo.markOwnAccount(t) }
     fun unmarkOwnAccount(t: Txn) = viewModelScope.launch { repo.unmarkOwnAccount(t) }
     fun setCategory(t: Txn, c: String, remember: Boolean) = viewModelScope.launch { repo.setCategory(t, c, remember) }

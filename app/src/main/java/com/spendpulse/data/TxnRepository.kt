@@ -19,7 +19,8 @@ class TxnRepository(
     val personLabels = personDao.all()
 
     companion object {
-        const val WINDOW_MS = 2 * 60 * 1000L
+        const val WINDOW_MS = 5 * 60 * 1000L
+        const val SAME_SOURCE_MS = 90 * 1000L
         /** A statement row and a live alert for the same payment can be a day apart. */
         const val STATEMENT_WINDOW_MS = 36L * 60 * 60 * 1000L
         /** Your money leaving one of your accounts and landing in another. */
@@ -51,9 +52,16 @@ class TxnRepository(
         p: ParsedTxn, source: Source, now: Long = System.currentTimeMillis(), smsId: Long? = null
     ): Boolean {
         if (smsId != null && dao.bySmsId(smsId) != null) return false
+        val window = dao.candidates(p.amountPaise, p.isDebit, now - WINDOW_MS, now + WINDOW_MS)
         val existing = p.utr?.let { dao.byUtr(it) }
-            ?: dao.candidates(p.amountPaise, p.isDebit, now - WINDOW_MS, now + WINDOW_MS)
-                .firstOrNull { it.source != source && it.source != Source.MANUAL }
+            // The usual case: the SMS and the UPI-app alert for one payment, each a different source.
+            ?: window.firstOrNull { it.source != source && it.source != Source.MANUAL && it.source != Source.EMI }
+            // The same payment re-announced by a second app (both notifications, so the same
+            // source): accept it only when it is the same payee and lands within a minute or two.
+            ?: window.firstOrNull {
+                it.source != Source.MANUAL && it.source != Source.EMI &&
+                    kotlin.math.abs(it.timestamp - now) <= SAME_SOURCE_MS && samePayee(it, p)
+            }
 
         if (existing != null) {
             dao.update(
@@ -208,6 +216,18 @@ class TxnRepository(
         }
         return changed || excluded
     }
+
+    /** Two captures are the same payment when the handle matches, or the shop does when neither has a handle. */
+    private fun samePayee(t: Txn, p: ParsedTxn): Boolean {
+        if (t.vpa != null && p.vpa != null) return t.vpa.equals(p.vpa, ignoreCase = true)
+        if (t.vpa == null && p.vpa == null) {
+            return t.merchant != "Unknown" && p.merchant != "Unknown" && t.merchant.equals(p.merchant, ignoreCase = true)
+        }
+        return false
+    }
+
+    /** Deletes one payment outright — for a stray duplicate the user wants gone, not just hidden. */
+    suspend fun delete(t: Txn) = dao.delete(t)
 
     suspend fun bySmsId(id: Long): Txn? = dao.bySmsId(id)
 
