@@ -79,10 +79,15 @@ class TxnRepository(
             note = pending?.note.orEmpty(),
             vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )
-        // A payee the user has said is their own account never counts as spending.
-        val t = if (OwnAccounts.isOwn(fresh) || p.selfTransfer)
-            fresh.copy(excluded = true, note = "Transfer between your own accounts")
-        else fresh
+        // A payee the user has said is their own account never counts as spending; and the bank's
+        // own monthly EMI auto-debit is left out, since the instalment is already in the ledger.
+        val t = when {
+            OwnAccounts.isOwn(fresh) || p.selfTransfer ->
+                fresh.copy(excluded = true, note = "Transfer between your own accounts")
+            matchesRunningEmi(p, now) ->
+                fresh.copy(excluded = true, note = "EMI instalment \u2014 already in your plan")
+            else -> fresh
+        }
         val id = dao.insert(t)
         markIfSelfTransfer(t.copy(id = id))
         if (source != Source.IMPORT) onNew(t.copy(id = id)) // live alerts only, not history
@@ -205,6 +210,67 @@ class TxnRepository(
     }
 
     suspend fun bySmsId(id: Long): Txn? = dao.bySmsId(id)
+
+    /**
+     * Turns a one-off charge into an EMI over [months]. The big charge is left out of spending,
+     * and one instalment row is written for each month (this month and the next months), so every
+     * month's total carries its share instead of the whole thing landing now.
+     */
+    suspend fun startEmi(original: Txn, months: Int, category: String) {
+        val n = months.coerceIn(2, 60)
+        val splits = EmiMath.split(original.amountPaise, n)
+        val id = java.lang.Long.toString(System.currentTimeMillis(), 36)
+        val label = original.merchant.ifBlank { "EMI" }
+
+        dao.setExcluded(original.id, true)
+        dao.setNote(original.id, "On EMI \u2014 split into $n months")
+
+        val cal = java.util.Calendar.getInstance()
+        for (i in 0 until n) {
+            cal.timeInMillis = original.timestamp
+            cal.add(java.util.Calendar.MONTH, i)
+            cal.set(java.util.Calendar.HOUR_OF_DAY, 12)
+            cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0)
+            dao.insert(
+                Txn(
+                    amountPaise = splits[i], isDebit = true, merchant = label,
+                    account = original.account, utr = "emi:$id:$i", timestamp = cal.timeInMillis,
+                    category = category, source = Source.EMI, note = "EMI ${i + 1} of $n",
+                    vpa = original.vpa, bank = original.bank, instrument = original.instrument
+                )
+            )
+        }
+        val start = java.util.Calendar.getInstance().apply { timeInMillis = original.timestamp }
+        EmiPlan.add(
+            Emi(
+                id = id, label = label, monthlyPaise = splits[0], months = n, category = category,
+                startYear = start.get(java.util.Calendar.YEAR), startMonth = start.get(java.util.Calendar.MONTH),
+                originalId = original.id, matchKey = (original.vpa ?: original.merchant).lowercase(),
+                createdAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /** Undoes an EMI: removes its instalments and counts the original charge again. */
+    suspend fun cancelEmi(emi: Emi) {
+        dao.deleteByUtrPrefix("emi:${emi.id}:%")
+        dao.byId(emi.originalId)?.let {
+            dao.setExcluded(emi.originalId, false)
+            if (it.note.startsWith("On EMI")) dao.setNote(emi.originalId, "")
+        }
+        EmiPlan.remove(emi.id)
+    }
+
+    /** The bank's own monthly EMI auto-debit, so it isn't counted on top of the instalment we made. */
+    private fun matchesRunningEmi(p: ParsedTxn, now: Long): Boolean {
+        if (!p.isDebit) return false
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val y = cal.get(java.util.Calendar.YEAR); val mo = cal.get(java.util.Calendar.MONTH)
+        return EmiPlan.all.value.any { e ->
+            e.monthlyPaise == p.amountPaise &&
+                EmiMath.elapsed(e.startYear, e.startMonth, e.months, y, mo) in 1..e.months
+        }
+    }
 
     /** The second of a double charge: left out of spending, with a note saying why. Undo with Count it again. */
     suspend fun markDuplicate(t: Txn) {

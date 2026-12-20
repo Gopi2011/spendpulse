@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-enum class Source { SMS, NOTIFICATION, MANUAL, IMPORT }
+enum class Source { SMS, NOTIFICATION, MANUAL, IMPORT, EMI }
 
 /** What the money moved through. Taken from the wording of the alert. */
 enum class Instrument(val label: String) {

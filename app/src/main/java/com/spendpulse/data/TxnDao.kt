@@ -8,6 +8,13 @@ interface TxnDao {
     @Insert suspend fun insert(t: Txn): Long
     @Update suspend fun update(t: Txn)
 
+    /** Removes an EMI's instalment rows, which all carry a utr of "emi:<id>:<n>". */
+    @Query("DELETE FROM transactions WHERE utr LIKE :prefix")
+    suspend fun deleteByUtrPrefix(prefix: String)
+
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): Txn?
+
     @Query("SELECT * FROM transactions WHERE utr = :utr LIMIT 1")
     suspend fun byUtr(utr: String): Txn?
 

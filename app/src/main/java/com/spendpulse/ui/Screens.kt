@@ -197,6 +197,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
         }
         item { RecurringCard(vm) }
         item { BankChargesCard(vm) { onTab(1) } }
+        item { EmisCard(vm, d) }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
             RecentCard(d.txns.take(5), subs.map { it.merchant }, { vm.selected.value = it }) { onTab(1) }
@@ -419,6 +420,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
     var note by remember(t.id) { mutableStateOf(t.note) }
     var personName by remember(t.id) { mutableStateOf("") }
     var askRule by remember(t.id) { mutableStateOf<String?>(null) }
+    var emiOpen by remember(t.id) { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = { vm.setNote(t, note); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -568,12 +570,24 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            // A big one-off charge can be spread over months so it doesn't swamp this month.
+            if (t.isDebit && t.source != com.spendpulse.data.Source.EMI && !isOwn && t.amountPaise >= 3_00_000L) {
+                TextButton({ emiOpen = true }, Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text("Pay in instalments (EMI)")
+                }
+            }
+            if (t.source == com.spendpulse.data.Source.EMI) Text(
+                "Part of your ${t.merchant} EMI \u00b7 ${t.note}. Manage it from the EMIs card on Home.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            )
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ vm.toggleExcluded(t) }, Modifier.weight(1f), shape = CircleShape) {
                     Text(if (t.excluded) "Count it again" else "Leave out")
                 }
                 Button({ vm.setNote(t, note); onDismiss() }, Modifier.weight(1f), shape = CircleShape) { Text("Done") }
             }
+            if (emiOpen) EmiDialog(t, vm) { emiOpen = false; onDismiss() }
         }
     }
 

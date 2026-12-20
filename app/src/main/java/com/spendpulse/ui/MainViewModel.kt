@@ -158,7 +158,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recurring = repo.all.map { list ->
-        list.filter { it.isDebit }.groupBy { it.merchant }.mapNotNull { (merchant, l) ->
+        list.filter { it.isDebit && it.source != com.spendpulse.data.Source.EMI }.groupBy { it.merchant }.mapNotNull { (merchant, l) ->
             val best = l.map { candidate ->
                 val months = l.filter {
                     kotlin.math.abs(it.amountPaise - candidate.amountPaise).toDouble() / candidate.amountPaise < 0.12
@@ -293,6 +293,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addCash(rupees: Double, merchant: String, whenMillis: Long) =
         viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant, whenMillis) }
+
+    /** EMIs the user is running, for the Home card. */
+    val emis = com.spendpulse.data.EmiPlan.all
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    fun startEmi(t: Txn, months: Int, category: String) = viewModelScope.launch { repo.startEmi(t, months, category) }
+    fun cancelEmi(emi: com.spendpulse.data.Emi) = viewModelScope.launch { repo.cancelEmi(emi) }
     fun toggleExcluded(t: Txn) = viewModelScope.launch { repo.toggleExcluded(t) }
     fun markOwnAccount(t: Txn) = viewModelScope.launch { repo.markOwnAccount(t) }
     fun unmarkOwnAccount(t: Txn) = viewModelScope.launch { repo.unmarkOwnAccount(t) }
