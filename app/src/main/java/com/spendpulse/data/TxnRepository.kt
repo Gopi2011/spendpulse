@@ -31,6 +31,18 @@ class TxnRepository(
     private suspend fun ruleMap() = rules.all().associate { it.keyword to it.category }
 
     /**
+     * In order of how much it knows: a rule the user set, then what this payee was filed under
+     * last time, then the merchant keyword map. Learning from the last payment means a second
+     * payment to the same shop or person lands where the user put the first, without asking.
+     */
+    private suspend fun chooseCategory(merchant: String, vpa: String?): String {
+        val map = ruleMap()
+        map[merchant.lowercase()]?.let { return it }
+        if (merchant != "Unknown") dao.lastCategoryFor(merchant, vpa)?.let { return it }
+        return Categorizer.categorize(merchant, map)
+    }
+
+    /**
      * Dedup: an inbox SMS is imported once (smsId). Same UTR = same transaction. Otherwise merge only
      * when amount + direction match within the window AND the alerts come from different sources.
      * Returns true when a new transaction was added. [now] is the event time (SMS date for imports).
@@ -49,17 +61,25 @@ class TxnRepository(
                     account = existing.account ?: p.account,
                     utr = existing.utr ?: p.utr,
                     smsId = existing.smsId ?: smsId,
+                    // A payment first caught from a UPI app has no bank; the SMS that follows
+                    // does. Not carrying it over left that payment on a card of its own.
+                    bank = existing.bank ?: p.bank,
+                    vpa = existing.vpa ?: p.vpa,
                     merchant = if (existing.merchant == "Unknown") p.merchant else existing.merchant
                 )
             )
             return false
         }
-        val t = Txn(
+        val fresh = Txn(
             amountPaise = p.amountPaise, isDebit = p.isDebit, merchant = p.merchant,
             account = p.account, utr = p.utr, timestamp = now,
-            category = Categorizer.categorize(p.merchant, ruleMap()), source = source, smsId = smsId,
+            category = chooseCategory(p.merchant, p.vpa), source = source, smsId = smsId,
             vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )
+        // A payee the user has said is their own account never counts as spending.
+        val t = if (OwnAccounts.isOwn(fresh) || p.selfTransfer)
+            fresh.copy(excluded = true, note = "Transfer between your own accounts")
+        else fresh
         val id = dao.insert(t)
         markIfSelfTransfer(t.copy(id = id))
         if (source != Source.IMPORT) onNew(t.copy(id = id)) // live alerts only, not history
@@ -74,7 +94,6 @@ class TxnRepository(
     suspend fun importStatement(rows: List<StatementRow>): ImportResult {
         var added = 0
         var known = 0
-        val map = ruleMap()
         for (r in rows) {
             val match = r.reference?.let { dao.byUtr(it) }
                 ?: dao.candidates(
@@ -83,7 +102,7 @@ class TxnRepository(
                 ).firstOrNull()
             if (match != null) {
                 // The statement often knows the reference when the SMS did not.
-                if (match.utr == null && r.reference != null) dao.update(match.copy(utr = r.reference))
+                if (match.utr == null && r.reference != null) dao.fillUtr(match.id, r.reference)
                 known++
                 continue
             }
@@ -91,7 +110,7 @@ class TxnRepository(
                 Txn(
                     amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = r.description,
                     utr = r.reference, timestamp = r.timestamp,
-                    category = Categorizer.categorize(r.description, map), source = Source.IMPORT
+                    category = chooseCategory(r.description, null), source = Source.IMPORT
                 )
             )
             added++
@@ -110,11 +129,11 @@ class TxnRepository(
             t.timestamp - TRANSFER_WINDOW_MS, t.timestamp + TRANSFER_WINDOW_MS
         ).firstOrNull { it.id != t.id && !it.excluded && it.account != t.account }
             ?: return
-        dao.update(t.copy(excluded = true, note = noteOr(t.note, "Transfer between your own accounts")))
-        dao.update(opposite.copy(excluded = true, note = noteOr(opposite.note, "Transfer between your own accounts")))
+        for (x in listOf(t, opposite)) {
+            dao.setExcluded(x.id, true)
+            if (x.note.isBlank()) dao.setNote(x.id, "Transfer between your own accounts")
+        }
     }
-
-    private fun noteOr(existing: String, fallback: String) = existing.ifBlank { fallback }
 
     suspend fun addCash(amountPaise: Long, merchant: String, whenMillis: Long = System.currentTimeMillis()) {
         val m = merchant.ifBlank { "Cash" }
@@ -129,16 +148,29 @@ class TxnRepository(
 
     /** remember = true also saves a rule and recategorizes every payment to the same merchant. */
     suspend fun setCategory(t: Txn, category: String, remember: Boolean) {
-        dao.update(t.copy(category = category))
+        dao.setCategory(t.id, category)
         if (remember && t.merchant != "Unknown") {
             rules.upsert(CategoryRule(t.merchant.lowercase(), category))
             dao.recategorize(t.merchant, category)
         }
     }
 
-    suspend fun toggleExcluded(t: Txn) = dao.update(t.copy(excluded = !t.excluded))
+    suspend fun toggleExcluded(t: Txn) = dao.setExcluded(t.id, !t.excluded)
 
-    suspend fun setNote(t: Txn, note: String) = dao.update(t.copy(note = note))
+    /** "This is my own account": leaves out this payment and every one to or from that payee. */
+    suspend fun markOwnAccount(t: Txn) {
+        val key = OwnAccounts.keyOf(t)
+        OwnAccounts.add(key)
+        dao.excludePayee(key, "Transfer between your own accounts")
+    }
+
+    suspend fun unmarkOwnAccount(t: Txn) {
+        val key = OwnAccounts.keyOf(t)
+        OwnAccounts.remove(key)
+        dao.includePayee(key, "Transfer between your own accounts")
+    }
+
+    suspend fun setNote(t: Txn, note: String) = dao.setNote(t.id, note)
 
     /** Names whoever this payment went to. The name then stands for every payment to them. */
     suspend fun namePerson(t: Txn, name: String) =
@@ -148,17 +180,13 @@ class TxnRepository(
     suspend fun split(t: Txn, ways: Int) {
         if (ways < 2) return
         val original = t.originalPaise ?: t.amountPaise
-        dao.update(
-            t.copy(
-                originalPaise = original, splitWays = ways, amountPaise = original / ways,
-                note = if (t.note.isBlank()) "Split $ways ways" else t.note
-            )
-        )
+        dao.setSplit(t.id, original / ways, original, ways)
+        if (t.note.isBlank()) dao.setNote(t.id, "Split $ways ways")
     }
 
     suspend fun unsplit(t: Txn) {
         val original = t.originalPaise ?: return
-        dao.update(t.copy(amountPaise = original, originalPaise = null, splitWays = 0))
+        dao.setSplit(t.id, original, null, 0)
     }
     suspend fun setBudget(category: String, paise: Long) = budgetDao.upsert(Budget(category, paise))
     suspend fun clearBudget(category: String) = budgetDao.delete(category)

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spendpulse.data.CategoryStore
+import com.spendpulse.data.OwnAccounts
 import com.spendpulse.data.Instrument
 import com.spendpulse.data.SmsAlertFloor
 import com.spendpulse.data.Txn
@@ -145,7 +146,6 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
         item { SmallPaymentsNotice() }
         item { NoteNudge(d, vm) }
         item { HeroBlock(d, budgets["Total"]) }
-        item { StatsRow(d, budgets["Total"]) }
         item { CardsRow(vm) { onTab(1) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -155,6 +155,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
             }
         }
         item { PaymentSwarm(d, allCategories) { t -> vm.selected.value = t.id } }
+        item { StatsRow(d, budgets["Total"]) }
         item { MoneyFlow(d) }
         item {
             val people by vm.people.collectAsStateWithLifecycle()
@@ -249,24 +250,30 @@ private fun Chip(text: String, tint: androidx.compose.ui.graphics.Color? = null)
 /** Two numbers people check daily: what is safe to spend, and how many days cost nothing. */
 @Composable
 fun StatsRow(d: Dashboard, limit: Long?) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-        if (limit != null) {
-            val left = limit - d.spent
-            StatTile(
-                "Safe to spend a day", rupees((left / d.daysLeft).coerceAtLeast(0)),
-                "for ${d.daysLeft} more " + if (d.daysLeft == 1) "day" else "days", Modifier.weight(1f)
-            )
+    // Without a budget, the month's income is the ceiling. Without either, there is nothing
+    // honest to divide, so the tile says what would make it work.
+    val ceiling = limit ?: d.income.takeIf { it > 0 }
+    val perDay = d.spent / d.elapsedDays.coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        if (d.isCurrentMonth) {
+            if (ceiling != null) StatTile(
+                "Safe a day", rupees(((ceiling - d.spent) / d.daysLeft.coerceAtLeast(1)).coerceAtLeast(0)),
+                "${d.daysLeft} " + (if (d.daysLeft == 1) "day" else "days") + " left", Modifier.weight(1f)
+            ) else StatTile("Safe a day", "\u2014", "set a budget", Modifier.weight(1f))
+        } else {
+            StatTile("Biggest day", rupees(d.daily.maxOrNull() ?: 0L), "that month", Modifier.weight(1f))
         }
-        StatTile("No-spend days", d.noSpendDays.toString(), "this month", Modifier.weight(1f))
+        StatTile("No-spend", d.noSpendDays.toString(), if (d.noSpendDays == 1) "day" else "days", Modifier.weight(1f))
+        StatTile("Average", rupees(perDay), "a day", Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun StatTile(label: String, value: String, foot: String, modifier: Modifier) {
     Card(modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 3.dp))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             Text(foot, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -492,7 +499,26 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 )
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.spacedBy(8.dp)) {
+            val own by OwnAccounts.keys.collectAsState()
+            val isOwn = OwnAccounts.keyOf(t) in own
+            if (t.merchant != "Unknown") {
+                TextButton(
+                    { if (isOwn) vm.unmarkOwnAccount(t) else vm.markOwnAccount(t) },
+                    Modifier.fillMaxWidth().padding(top = 16.dp)
+                ) {
+                    Text(
+                        if (isOwn) "Not my own account \u2014 count it again"
+                        else "This is my own account \u2014 leave it out of spending"
+                    )
+                }
+                if (!isOwn) Text(
+                    "Every payment to or from this payee will be left out, including future ones.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ vm.toggleExcluded(t) }, Modifier.weight(1f), shape = CircleShape) {
                     Text(if (t.excluded) "Count it again" else "Leave out")
                 }
@@ -1101,11 +1127,12 @@ fun AlertFloorCard(vm: MainViewModel) {
                 "SMS from 1 January 2027", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            cards.forEach { c ->
+            // The floor is set per bank, so a bank with two cards is still one line.
+            cards.map { it.bank }.filter { it != "Other" }.distinct().forEach { bank ->
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text(c.bank, style = MaterialTheme.typography.bodyMedium)
+                    Text(bank, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "above " + rupees(SmsAlertFloor.forBank(c.bank)) + " only",
+                        "above " + rupees(SmsAlertFloor.forBank(bank)) + " only",
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
                     )
                 }

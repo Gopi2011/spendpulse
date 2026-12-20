@@ -65,6 +65,10 @@ class SpendApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)          // first, so it catches everything after it
+        // Loaded here, not in the activity: an SMS can arrive with no screen open, and the
+        // receiver must already know which payees are the user's own accounts.
+        try { com.spendpulse.data.OwnAccounts.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.CategoryStore.load(this) } catch (_: Throwable) {}
         try {
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(
                 NotificationChannel(CHANNEL, "New transactions", NotificationManager.IMPORTANCE_DEFAULT)

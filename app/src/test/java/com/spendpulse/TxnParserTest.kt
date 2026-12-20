@@ -118,6 +118,68 @@ class TxnParserTest {
         )) TxnParser.parse(text, "VM-HDFCBK-S")
     }
 
+    /** One account, written six ways. Each used to risk a card of its own. */
+    @Test fun lastFourDigitsWhicheverWayTheyAreWritten() {
+        for (text in listOf(
+            "Rs.450 debited from a/c XX4821 on 19-12-26 to SWIGGY",
+            "Rs.450 debited from A/C XX964821 on 19-12-26 to SWIGGY",   // used to give 9648
+            "Rs.450 debited from a/c no. XXXX4821 to SWIGGY",
+            "Paid \u20B9450 to Swiggy from HDFC Bank \u2022\u20224821",          // GPay bullets, used to give nothing
+            "Paid \u20B9450 to Swiggy using HDFC Bank **4821",
+            "Rs.450 spent on Card ending 4821 at SWIGGY"
+        )) assertEquals(text, "4821", TxnParser.parse(text, "VM-HDFCBK-S")!!.account)
+    }
+
+    /** A UPI app's notification has no bank sender ID, so the bank comes from the words. */
+    @Test fun bankFromANotification() {
+        assertEquals("HDFC Bank", TxnParser.parse("Paid \u20B9450 to Swiggy from HDFC Bank \u2022\u20224821")!!.bank)
+        assertEquals("SBI", TxnParser.parse("\u20B91,200 paid to DMART from State Bank of India \u2022\u20227390")!!.bank)
+        assertEquals("Indian Bank", TxnParser.parse("Paid \u20B980 to Chai stall from Indian Bank \u2022\u20223344")!!.bank)
+    }
+
+    @Test fun selfTransferWording() {
+        for (text in listOf(
+            "Rs.5000 debited from a/c XX4821 for self transfer to a/c XX7390",
+            "IMPS-SELF Rs.5000 debited from a/c XX4821",
+            "Rs.5000 transferred to your own a/c XX7390",                // used to be dropped entirely
+            "Rs.5000 debited from a/c XX4821 SELF TRF ref 123456789012"
+        )) assertTrue(text, TxnParser.parse(text, "VM-HDFCBK-S")!!.selfTransfer)
+        assertFalse(TxnParser.parse("Rs.450 debited from a/c XX4821 to SELFIE STUDIO", "VM-HDFCBK-S")!!.selfTransfer)
+    }
+
+    /**
+     * The help text at the end of an alert was being read as the merchant: "Call ... to block"
+     * gave "Block", "debited by Rs" gave "Rs", "Report to us" gave "us if not done by you".
+     */
+    @Test fun helpTextIsNeverTheMerchant() {
+        assertEquals("SWIGGY", TxnParser.parse(
+            "Rs.450.00 spent on HDFC Bank Card x4821 at SWIGGY on 2026-12-19. Not you? Call 18002586161 to block",
+            "VM-HDFCBK-S")!!.merchant)
+        assertEquals("DMART", TxnParser.parse(
+            "Dear UPI user A/C X7390 debited by 450.0 on date 19Dec26 trf to DMART Refno 123456789012. If not u? call 1800111109 to dispute. -SBI",
+            "AD-SBIUPI-S")!!.merchant)
+        // These two name no payee at all, so Unknown is the honest answer, not a help-text word.
+        for (text in listOf(
+            "Your a/c XX4821 is debited by Rs.450.00 on 19-12-26. Not you? Call 18002586161 to block",
+            "Rs.780.00 debited from your a/c XX3344 on 18-12-26. Report to us if not done by you. -Indian Bank"
+        )) assertEquals(text, "Unknown", TxnParser.parse(text, "VM-HDFCBK-S")!!.merchant)
+    }
+
+    /** Canara shouts "DEBITED"; the payee is the last named part of the UPI path. */
+    @Test fun nameFromAUpiPath() = assertEquals("SWIGGY", TxnParser.parse(
+        "An amount of INR 450.00 has been DEBITED to your account XXX4821 on 19/12/2026 towards UPI/412345678901/SWIGGY. Total Avail.bal INR 52300.00. - Canara Bank",
+        "AD-CANBNK-S")!!.merchant)
+
+    /** Bank of Baroda writes Dr. and Cr.; the alert used to be dropped for having no direction. */
+    @Test fun drAndCrAreDirections() {
+        val p = TxnParser.parse(
+            "Rs.450.00 Dr. from A/C XXXXXX4821 and Cr. to swiggy@axisbank. Ref:412345678901. AvlBal:Rs52300.00. Not you? Call 18005700 -BOB",
+            "VM-BOBTXN-S")!!
+        assertTrue(p.isDebit)
+        assertEquals("Swiggy", p.merchant)
+        assertEquals("4821", p.account)
+    }
+
     @Test fun ignoresOtp() =
         assertNull(TxnParser.parse("OTP 458213 for your transaction of Rs.5000. Do not share."))
 

@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
  * Kept in SharedPreferences rather than Room so adding one never touches the schema.
  */
 object CategoryStore {
-    val builtIn = listOf("Food", "Commute", "Groceries", "Bills", "Shopping", "Other")
+    val builtIn = listOf(
+        "Food", "Groceries", "Commute", "Travel", "Bills", "Shopping",
+        "Entertainment", "Health", "Other"
+    )
 
     private val _all = MutableStateFlow(builtIn)
     val all: StateFlow<List<String>> = _all
@@ -21,7 +24,9 @@ object CategoryStore {
         prefs = p
         val saved = p.getString("extra", "").orEmpty()
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        _all.value = builtIn + saved
+        // A category the user made before it became built in (Travel, from a note) must not
+        // now appear twice.
+        _all.value = builtIn + saved.filter { e -> builtIn.none { it.equals(e, true) } }.distinct()
     }
 
     /** Adds the category if it is genuinely new. Returns the canonical spelling either way. */

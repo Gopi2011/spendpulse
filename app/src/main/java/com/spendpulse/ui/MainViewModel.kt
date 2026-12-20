@@ -176,16 +176,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * and the whole fix did nothing.
      */
     private fun soleAccounts(all: List<Txn>): Map<String, String> =
-        all.asSequence().filter { it.account != null }
-            .groupBy({ it.bank ?: "Other" }, { it.account!! })
+        all.asSequence().filter { it.account != null && it.bank != null }
+            .groupBy({ it.bank!! }, { it.account!! })
             .mapValues { (_, accounts) -> accounts.distinct() }
             .filterValues { it.size == 1 }
             .mapValues { it.value.first() }
 
-    /** Groups a transaction onto its account card. Bank plus last four is enough to be unique. */
-    private fun cardKeyOf(t: Txn, sole: Map<String, String>): String {
-        val bank = t.bank ?: "Other"
-        return bank + "|" + (t.account ?: sole[bank] ?: "-")
+    /**
+     * Groups a transaction onto its account card by the account's last four digits. Keying on
+     * the bank as well split one account in two whenever an alert came from a UPI app, which
+     * names the bank differently or not at all. Null when there is nothing to group on.
+     */
+    private fun cardKeyOf(t: Txn, sole: Map<String, String>): String? {
+        val last4 = t.account ?: t.bank?.let { sole[it] }
+        if (last4 != null) return "acct|$last4"
+        return t.bank?.let { "$it|-" }
     }
 
     /** One card per account seen this month, biggest spender first. */
@@ -193,10 +198,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val sole = soleAccounts(all)
         d.txns.filter { it.isDebit && !it.excluded && (it.bank != null || it.account != null) }
             .groupBy { cardKeyOf(it, sole) }
+            .filterKeys { it != null }
             .map { (key, list) ->
                 CardAccount(
-                    key = key,
-                    bank = list.first().bank ?: "Other",
+                    key = key!!,
+                    // the bank most of this account's alerts named; a UPI app may name none
+                    bank = list.mapNotNull { it.bank }.groupingBy { it }.eachCount()
+                        .maxByOrNull { it.value }?.key ?: "Other",
                     last4 = list.firstNotNullOfOrNull { it.account },
                     // the same account can be worded both ways; go with whichever appears most
                     instrument = list.groupingBy { it.instrument }.eachCount().maxByOrNull { it.value }!!.key,
@@ -245,6 +253,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addCash(rupees: Double, merchant: String, whenMillis: Long) =
         viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant, whenMillis) }
     fun toggleExcluded(t: Txn) = viewModelScope.launch { repo.toggleExcluded(t) }
+    fun markOwnAccount(t: Txn) = viewModelScope.launch { repo.markOwnAccount(t) }
+    fun unmarkOwnAccount(t: Txn) = viewModelScope.launch { repo.unmarkOwnAccount(t) }
     fun setCategory(t: Txn, c: String, remember: Boolean) = viewModelScope.launch { repo.setCategory(t, c, remember) }
     fun setNote(t: Txn, note: String) = viewModelScope.launch { repo.setNote(t, note) }
     fun split(t: Txn, ways: Int) = viewModelScope.launch { repo.split(t, ways) }

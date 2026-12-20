@@ -27,4 +27,49 @@ interface TxnDao {
 
     @Query("UPDATE transactions SET category = :c WHERE LOWER(merchant) = LOWER(:m)")
     suspend fun recategorize(m: String, c: String)
+
+    /*
+     * One column at a time. Writing a whole row from a copy the screen is holding meant two
+     * edits in quick succession (a note, then a category) each put back the other's old
+     * value: the note vanished and the payment asked to be noted again as if it were new.
+     */
+    @Query("UPDATE transactions SET note = :note WHERE id = :id")
+    suspend fun setNote(id: Long, note: String)
+
+    @Query("UPDATE transactions SET category = :category WHERE id = :id")
+    suspend fun setCategory(id: Long, category: String)
+
+    @Query("UPDATE transactions SET excluded = :excluded WHERE id = :id")
+    suspend fun setExcluded(id: Long, excluded: Boolean)
+
+    @Query("UPDATE transactions SET amountPaise = :amount, originalPaise = :original, splitWays = :ways WHERE id = :id")
+    suspend fun setSplit(id: Long, amount: Long, original: Long?, ways: Int)
+
+    @Query("UPDATE transactions SET utr = :utr WHERE id = :id AND utr IS NULL")
+    suspend fun fillUtr(id: Long, utr: String)
+
+    /** Leaves out every payment to a payee the user has said is one of their own accounts. */
+    @Query("""UPDATE transactions SET excluded = 1,
+              note = CASE WHEN note = '' THEN :note ELSE note END
+              WHERE (vpa IS NOT NULL AND LOWER(vpa) = LOWER(:key)) OR LOWER(merchant) = LOWER(:key)""")
+    suspend fun excludePayee(key: String, note: String)
+
+    /**
+     * Undoes excludePayee for every payment to that payee. Only the ones it left out, recognised
+     * by the note it wrote: a payment the user excluded by hand for another reason stays out.
+     */
+    @Query("""UPDATE transactions SET excluded = 0, note = ''
+              WHERE note = :note
+              AND ((vpa IS NOT NULL AND LOWER(vpa) = LOWER(:key)) OR LOWER(merchant) = LOWER(:key))""")
+    suspend fun includePayee(key: String, note: String)
+
+    /**
+     * The category this payee was last given, by the user or by a rule, so a repeat payment
+     * gets it automatically. "Other" is not an answer worth repeating.
+     */
+    @Query("""SELECT category FROM transactions
+              WHERE category != 'Other'
+              AND ((:vpa IS NOT NULL AND vpa = :vpa) OR LOWER(merchant) = LOWER(:merchant))
+              ORDER BY timestamp DESC LIMIT 1""")
+    suspend fun lastCategoryFor(merchant: String, vpa: String?): String?
 }
