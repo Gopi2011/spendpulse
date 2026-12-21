@@ -192,10 +192,16 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
     Box {
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
-        item { TrackingCard() }
-        item { SmallPaymentsNotice() }
-        item { ChargedTwiceCard(vm) }
-        item { NoteNudge(d, vm) }
+        // One item for the status cards: each of them draws nothing when it has nothing to say,
+        // and as separate items every empty one still added a 12dp gap under the green chip.
+        item {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = gap) {
+                TrackingCard()
+                SmallPaymentsNotice()
+                ChargedTwiceCard(vm)
+                NoteNudge(d, vm)
+            }
+        }
         item { HeroBlock(d, budgets["Total"]) }
         item { CardsRow(vm) { onTab(1) } }
         item {
