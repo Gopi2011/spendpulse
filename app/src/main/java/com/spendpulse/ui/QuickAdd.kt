@@ -102,15 +102,7 @@ fun scanUpi(ctx: Context, onResult: (UpiTarget) -> Unit) {
 
 /** Hands the payment to the user's UPI app, with the amount and note already filled in. */
 fun launchUpiPayment(ctx: Context, target: UpiTarget, amountPaise: Long, note: String) {
-    val rupees = (amountPaise / 100.0)
-    val uri = Uri.Builder().scheme("upi").authority("pay")
-        .appendQueryParameter("pa", target.vpa)
-        .apply {
-            target.name?.let { appendQueryParameter("pn", it) }
-            appendQueryParameter("am", String.format(java.util.Locale.US, "%.2f", rupees))
-            appendQueryParameter("cu", "INR")
-            if (note.isNotBlank()) appendQueryParameter("tn", note.take(40))
-        }.build()
+    val uri = Uri.parse(QuickAddParser.buildUpiLink(target, amountPaise, note))
     try {
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "Pay with"))
     } catch (_: Throwable) {

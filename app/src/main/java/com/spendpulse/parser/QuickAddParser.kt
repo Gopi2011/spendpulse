@@ -5,8 +5,17 @@ import java.util.Calendar
 /** A cash spend worked out from a spoken phrase. */
 data class QuickAdd(val amountPaise: Long, val merchant: String, val category: String)
 
-/** Who a scanned UPI QR pays, and how much if the QR fixed an amount. */
-data class UpiTarget(val vpa: String, val name: String?, val amountPaise: Long?)
+/**
+ * Who a scanned UPI QR pays, and how much if the QR fixed an amount.
+ * [rawParams] is the QR's own query string, still percent-encoded and in its original order, so the
+ * payment link handed to the UPI app can carry every field (mc, tr, tid, url, sign...) untouched.
+ */
+data class UpiTarget(
+    val vpa: String,
+    val name: String?,
+    val amountPaise: Long?,
+    val rawParams: List<Pair<String, String>> = emptyList()
+)
 
 /** What a photographed bill seems to say. Any field may be null when it could not be read. */
 data class BillGuess(val amountPaise: Long?, val merchant: String?, val dateMillis: Long?)
@@ -50,12 +59,37 @@ object QuickAddParser {
         val params = q.split('&').mapNotNull {
             val i = it.indexOf('='); if (i < 0) null else it.substring(0, i).lowercase() to urlDecode(it.substring(i + 1))
         }.toMap()
+        val rawParams = q.split('&').mapNotNull {
+            val i = it.indexOf('='); if (i <= 0) null else it.substring(0, i).trim() to it.substring(i + 1)
+        }
         val pa = params["pa"]?.trim() ?: return null
         if (!pa.contains('@') || pa.length < 3) return null
         val am = params["am"]?.toDoubleOrNull()?.takeIf { it > 0 }
         val pn = params["pn"]?.trim()?.takeIf { it.isNotEmpty() }
-        return UpiTarget(pa, pn, am?.let { (it * 100).toLong() })
+        return UpiTarget(pa, pn, am?.let { (it * 100).toLong() }, rawParams)
     }
+
+    /**
+     * The `upi://pay` link to hand to a UPI app. Starts from the QR's own fields exactly as scanned
+     * (UPI apps check merchant/signature fields, and a hand-rebuilt link that drops or re-encodes
+     * them is rejected as "receiver's UPI ID unavailable"). Only fills in what the QR lacked:
+     * the amount the user typed, INR, and the note. A signed QR is never changed.
+     */
+    fun buildUpiLink(target: UpiTarget, amountPaise: Long, note: String): String {
+        val parts = target.rawParams.toMutableList()
+        fun has(key: String) = parts.any { it.first.equals(key, ignoreCase = true) }
+        val signed = has("sign")
+        if (!has("pa")) parts.add(0, "pa" to encodeUpi(target.vpa))
+        if (!has("pn") && !target.name.isNullOrBlank()) parts.add("pn" to encodeUpi(target.name))
+        if (!has("am")) parts.add("am" to String.format(java.util.Locale.US, "%.2f", amountPaise / 100.0))
+        if (!has("cu")) parts.add("cu" to "INR")
+        if (!signed && !has("tn") && note.isNotBlank()) parts.add("tn" to encodeUpi(note.take(40)))
+        return "upi://pay?" + parts.joinToString("&") { "${it.first}=${it.second}" }
+    }
+
+    /** Percent-encodes like a URL component but keeps '@' readable, as UPI IDs are written. */
+    private fun encodeUpi(s: String): String =
+        java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20").replace("%40", "@")
 
     private fun urlDecode(s: String): String =
         try { java.net.URLDecoder.decode(s, "UTF-8") } catch (_: Throwable) { s }

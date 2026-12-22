@@ -39,6 +39,33 @@ class QuickAddParserTest {
         assertNull(QuickAddParser.parseUpiQr("https://example.com/foo"))
     }
 
+    @Test fun payLinkKeepsEveryFieldOfAMerchantQr() {
+        val qr = "upi://pay?pa=dmart@okhdfc&pn=DMart%20Retail&mc=5411&tr=TXN8841&tid=AB12&url=https%3A%2F%2Fdmart.in%2Fbill&cu=INR"
+        val link = QuickAddParser.buildUpiLink(QuickAddParser.parseUpiQr(qr)!!, 25000, "milk")
+        assertTrue(link.startsWith("upi://pay?pa=dmart@okhdfc&pn=DMart%20Retail&mc=5411&tr=TXN8841&tid=AB12&url=https%3A%2F%2Fdmart.in%2Fbill&cu=INR"))
+        assertTrue(link.contains("&am=250.00"))
+        assertTrue(link.contains("&tn=milk"))
+        assertFalse(link.contains("%40"))
+    }
+
+    @Test fun payLinkForPersonalQrAddsAmountAndNote() {
+        val link = QuickAddParser.buildUpiLink(QuickAddParser.parseUpiQr("upi://pay?pa=ramya@ybl&pn=Ramya")!!, 22000, "tea & snacks")
+        assertEquals("upi://pay?pa=ramya@ybl&pn=Ramya&am=220.00&cu=INR&tn=tea%20%26%20snacks", link)
+    }
+
+    @Test fun payLinkKeepsAFixedAmountAndNeverEditsASignedQr() {
+        val fixed = QuickAddParser.buildUpiLink(QuickAddParser.parseUpiQr("upi://pay?pa=shop@icici&pn=Shop&am=99.00&cu=INR&sign=ABC123==")!!, 9900, "x")
+        assertEquals("upi://pay?pa=shop@icici&pn=Shop&am=99.00&cu=INR&sign=ABC123==", fixed)
+    }
+
+    @Test fun payLinkReadsBackToTheSamePayee() {
+        val t = QuickAddParser.parseUpiQr("upi://pay?pa=sree.kumar-1@okaxis&pn=Sreekumar%20B&mc=0000")!!
+        val back = QuickAddParser.parseUpiQr(QuickAddParser.buildUpiLink(t, 22000, ""))!!
+        assertEquals("sree.kumar-1@okaxis", back.vpa)
+        assertEquals("Sreekumar B", back.name)
+        assertEquals(22000L, back.amountPaise)
+    }
+
     @Test fun billFindsTotalAndShop() {
         val g = QuickAddParser.parseBill("MORE SUPERMARKET\nGSTIN 29ABCDE\nMilk 60.00\nBread 40.00\nTotal 100.00\nDate 18/12/2026")
         assertEquals(10000L, g.amountPaise)
