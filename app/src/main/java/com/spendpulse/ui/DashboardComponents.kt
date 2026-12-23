@@ -1,5 +1,12 @@
 package com.spendpulse.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -81,114 +88,110 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
     ) {
         Row(Modifier.padding(5.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             IconButton(onPrev, enabled = true) { Text("‹", fontSize = 20.sp) }
-            Text(label, style = MaterialTheme.typography.titleSmall)
+            AnimatedContent(
+                label,
+                transitionSpec = {
+                    (slideInVertically { it } + fadeIn()).togetherWith(slideOutVertically { -it } + fadeOut())
+                },
+                label = "month"
+            ) { Text(it, style = MaterialTheme.typography.titleSmall) }
             IconButton(onNext, enabled = canGoNext) { Text("›", fontSize = 20.sp) }
         }
     }
 }
 
-/** The month's spend on a card: the total, a bar against the budget (or income), and two tiles. */
+/** The month's spend on the wallet card: the total, a bar against the budget, money in and left. */
 @Composable
 fun HeroBlock(d: Dashboard, limit: Long?) {
-    val c = MaterialTheme.colorScheme
-    val p = grow(1f, 750)
-    val shown = (d.spent * p).toLong()
-    // The bar runs against the budget when one is set, otherwise against what came in.
     val cap = limit ?: d.income.takeIf { it > 0 }
     val over = limit != null && d.spent > limit
+    val change = if (d.prevSpent > 0) {
+        val pct = (d.spent - d.prevSpent) * 100 / d.prevSpent
+        "${if (pct > 0) "▲" else "▼"} ${kotlin.math.abs(pct)}% on last month"
+    } else null
+    val budgetNote = when {
+        limit != null && over -> "Over budget by ${rupees(d.spent - limit)}"
+        limit != null -> "of ${rupees(limit)} budget"
+        cap != null -> "${d.spent * 100 / cap}% of income used"
+        else -> null
+    }
+    BalanceCard(
+        title = "Spent in ${d.label.substringBefore(' ')}",
+        amount = rupees(rolling(d.spent)),
+        note = listOfNotNull(budgetNote, "${rupees(d.spent / d.elapsedDays.coerceAtLeast(1))} a day", change).joinToString(" · ").ifEmpty { null },
+        fraction = cap?.let { d.spent.toFloat() / it.coerceAtLeast(1) },
+        over = over,
+        inLabel = "Income", inValue = rupees(d.income),
+        outLabel = "Left", outValue = rupees(d.income - d.spent)
+    )
+}
 
-    Surface(shape = RoundedCornerShape(28.dp), color = c.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Spent in ${d.label.substringBefore(' ')}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            Text(
-                rupees(shown),
-                fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, color = c.onSurface
-            )
-            if (cap != null) {
-                LinearProgressIndicator(
-                    progress = { (d.spent.toFloat() / cap).coerceIn(0f, 1f) * p },
-                    modifier = Modifier.fillMaxWidth().height(10.dp),
-                    color = if (over) c.error else c.primary, trackColor = c.surfaceVariant,
-                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp,
-                    drawStopIndicator = {}
+@Composable
+fun HomeTiles(d: Dashboard, limit: Long?, onSpending: () -> Unit, onBudget: () -> Unit) {
+    val count = d.txns.count { it.isDebit && !it.excluded }
+    val upTo = if (d.isCurrentMonth) d.today.coerceIn(0, d.daily.size) else d.daily.size
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MiniCard(Pastel.BLUE, "Spending", rupees(d.spent), if (count == 1) "1 payment" else "$count payments", Modifier.weight(1f), onSpending) {
+            Spark(d.daily.take(upTo).takeLast(10), MaterialTheme.colorScheme.secondary, Modifier.fillMaxWidth().height(46.dp))
+        }
+        val left = limit?.let { it - d.spent }
+        MiniCard(
+            Pastel.PEACH, "Budget",
+            if (left == null) "Not set" else rupees(kotlin.math.abs(left)),
+            when { left == null -> "Tap to set one"; left < 0 -> "over"; else -> "left this month" },
+            Modifier.weight(1f), onBudget
+        ) {
+            ArtView(Art.COINS, Modifier.size(56.dp).align(Alignment.End))
+            if (limit != null) FillBar(d.spent.toFloat() / limit.coerceAtLeast(1), MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** The week view: pick a day, see what went out, tap a payment to open it. */
+@Composable
+fun DailyRhythm(d: Dashboard, onPick: (com.spendpulse.data.Txn) -> Unit) {
+    if (d.daily.isEmpty()) return
+    fun dayOf(ts: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ts }.get(java.util.Calendar.DAY_OF_MONTH)
+    val byDay = remember(d.txns) {
+        d.txns.filter { it.isDebit && !it.excluded }.groupBy { dayOf(it.timestamp) }
+    }
+    val names = listOf("M", "T", "W", "T", "F", "S", "S")
+    val days = d.daily.indices.map { i ->
+        val list = byDay[i + 1].orEmpty()
+        RhythmDay(i + 1, names[(d.firstWeekdayMon + i) % 7], list.sumOf { it.amountPaise }, list.size)
+    }
+    var selected by remember(d.label) { mutableIntStateOf(if (d.isCurrentMonth) d.today else 1) }
+    val day = days.getOrNull(selected - 1) ?: days.first()
+    val list = byDay[day.day].orEmpty().sortedByDescending { it.amountPaise }
+    var month by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val order by com.spendpulse.data.CategoryStore.all.collectAsState()
+    Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !month, onClick = { month = false }, label = { Text("Week") }, shape = CircleShape)
+            FilterChip(selected = month, onClick = { month = true }, label = { Text("Whole month") }, shape = CircleShape)
+        }
+        if (month) DayByDay(d, order, onPick) else {
+        RhythmCard(
+            days = days,
+            today = if (d.isCurrentMonth) d.today else null,
+            selected = day.day,
+            title = if (d.isCurrentMonth && day.day == d.today) "Today" else "${day.day} ${d.label.substringBefore(' ')}",
+            amount = rupees(rolling(day.total)),
+            foot = when (day.count) { 0 -> "Nothing spent"; 1 -> "1 payment"; else -> "${day.count} payments" },
+            art = list.firstOrNull()?.let { artFor(it.category) } ?: Art.COINS
+        ) { selected = it }
+        if (list.isNotEmpty()) Card(Modifier.fillMaxWidth().enter()) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                list.take(4).forEachIndexed { i, t -> TxnLine(t, showDivider = i > 0, onClick = { onPick(t) }) }
+                if (list.size > 4) Text(
+                    "+ ${list.size - 4} more in Activity",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp)
                 )
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text(
-                        when {
-                            limit != null && over -> "Over budget by ${rupees(d.spent - limit)}"
-                            limit != null -> "${rupees(d.spent)} of ${rupees(limit)}"
-                            else -> "${d.spent * 100 / cap}% of income used"
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = if (over) c.error else c.onSurfaceVariant
-                    )
-                    Text(
-                        rupees(d.spent / d.elapsedDays.coerceAtLeast(1)) + " a day",
-                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant
-                    )
-                }
             }
-            if (d.prevSpent > 0) {
-                val pct = (d.spent - d.prevSpent) * 100 / d.prevSpent
-                Text(
-                    "${if (pct > 0) "▲" else "▼"} ${kotlin.math.abs(pct)}% on last month",
-                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant
-                )
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                StatTile("Income", "+" + rupees(d.income), c.tertiary, Modifier.weight(1f))
-                StatTile("Left", rupees(d.income - d.spent), c.onSurface, Modifier.weight(1f))
-            }
+        }
         }
     }
 }
-
-@Composable
-private fun StatTile(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color, modifier: Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = valueColor)
-        }
-    }
-}
-
-@Composable
-private fun SparkLine(daily: List<Long>, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
-    if (daily.isEmpty()) return
-    val max = (daily.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val p = grow(1f, 900)
-    Canvas(modifier) {
-        val step = if (daily.size > 1) size.width / (daily.size - 1) else size.width
-        val path = androidx.compose.ui.graphics.Path()
-        val fill = androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height) }
-        daily.forEachIndexed { i, v ->
-            val x = i * step
-            val y = size.height - (v.toFloat() / max) * (size.height - 6f) * p
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            fill.lineTo(x, y)
-        }
-        fill.lineTo(size.width, size.height); fill.close()
-        drawPath(fill, color.copy(alpha = .14f))
-        drawPath(path, color.copy(alpha = .4f), style = Stroke(2.dp.toPx()))
-    }
-}
-
-@Composable
-fun TopMerchants(items: List<Pair<String, Long>>) {
-    if (items.isEmpty()) return
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Top merchants", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            items.forEachIndexed { i, (m, v) ->
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text("${i + 1}. $m", maxLines = 1)
-                    Text(rupees(v), fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-}
-
 
 /**
  * The month as a calendar rather than 31 thin bars. A grid shows weekends, quiet stretches and
@@ -205,7 +208,7 @@ fun MonthCalendar(d: Dashboard, onDay: (Int) -> Unit) {
     val cells = List(d.firstWeekdayMon) { 0 } + (1..d.daily.size).toList()
     val weeks = cells.chunked(7)
 
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter()) {
         Column(Modifier.padding(18.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Every day this month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -293,7 +296,7 @@ private fun MiniStat(label: String, value: String, modifier: Modifier) {
  */
 @Composable
 fun CategoryRanked(byCategory: List<Pair<String, Long>>, total: Long, onPick: (String) -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter()) {
         Column(Modifier.padding(18.dp)) {
             Text("Where it went", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(14.dp))

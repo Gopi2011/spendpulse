@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
@@ -39,64 +40,60 @@ object ThemePref {
     }
 }
 
-/** Warm ink ground, marigold as the one bold surface. */
+/** White paper, near-black ink, pastel cards. */
 private val Dark = darkColorScheme(
-    primary = Color(0xFFFFB547),              // marigold: hero block, active tab
-    onPrimary = Color(0xFF2A1A00),
-    primaryContainer = Color(0xFF3A2B10),     // setup card, active tab pill
-    onPrimaryContainer = Color(0xFFFFE2B0),
-    secondary = Color(0xFF9B7BFF),            // iris: charts
-    secondaryContainer = Color(0xFF2A251C),   // tonal buttons
-    onSecondaryContainer = Color(0xFFF3EDE3),
-    tertiary = Color(0xFF7DD39A),             // green: income, under budget, access on
-    background = Color(0xFF15120D),
-    onBackground = Color(0xFFF3EDE3),
-    surface = Color(0xFF201C15),
-    onSurface = Color(0xFFF3EDE3),
-    surfaceVariant = Color(0xFF2A251C),
-    onSurfaceVariant = Color(0xFFB0A797),
-    surfaceContainer = Color(0xFF201C15),
-    surfaceContainerHigh = Color(0xFF2A251C),
-    surfaceContainerHighest = Color(0xFF201C15),
-    outline = Color(0xFF3A3328),
-    outlineVariant = Color(0xFF3A3328),
+    primary = Color(0xFFC3E59C),
+    onPrimary = Color(0xFF10200F),
+    primaryContainer = Color(0xFF24401F),
+    onPrimaryContainer = Color(0xFFDDF5C4),
+    secondary = Color(0xFF6FA8F0),
+    secondaryContainer = Color(0xFF222B27),
+    onSecondaryContainer = Color(0xFFEDF3F0),
+    tertiary = Color(0xFF7DD3A0),
+    background = Color(0xFF0E1311),
+    onBackground = Color(0xFFEDF3F0),
+    surface = Color(0xFF141A17),
+    onSurface = Color(0xFFEDF3F0),
+    surfaceVariant = Color(0xFF1E2622),
+    onSurfaceVariant = Color(0xFF9CABA4),
+    surfaceContainer = Color(0xFF171E1B),
+    surfaceContainerHigh = Color(0xFF1A221E),
+    surfaceContainerHighest = Color(0xFF1A221E),
+    outline = Color(0xFF2C3631),
+    outlineVariant = Color(0xFF2C3631),
     error = Color(0xFFFF9A90),
     errorContainer = Color(0xFF3A1A17),
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
-/**
- * The same palette on paper. Marigold is too pale to read as text on white, so the accent
- * deepens to burnt amber; the hero block and the tonal containers keep the warm tint.
- */
 private val Light = lightColorScheme(
-    primary = Color(0xFF9A5B00),
+    primary = Color(0xFF14201C),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFBE9C9),
-    onPrimaryContainer = Color(0xFF3B2600),
-    secondary = Color(0xFF6B4FD6),
-    secondaryContainer = Color(0xFFEFE9DE),
-    onSecondaryContainer = Color(0xFF1F1A14),
-    tertiary = Color(0xFF1B7A43),
-    background = Color(0xFFF7F4EE),
-    onBackground = Color(0xFF1F1A14),
+    primaryContainer = Color(0xFFDDF2C6),
+    onPrimaryContainer = Color(0xFF14201C),
+    secondary = Color(0xFF2F6BD0),
+    secondaryContainer = Color(0xFFECF0ED),
+    onSecondaryContainer = Color(0xFF14201C),
+    tertiary = Color(0xFF1F7A52),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF14201C),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1F1A14),
-    surfaceVariant = Color(0xFFF1EBDF),
-    onSurfaceVariant = Color(0xFF6A6257),
-    surfaceContainer = Color(0xFFEFE9DE),
-    surfaceContainerHigh = Color(0xFFF1EBDF),
-    surfaceContainerHighest = Color(0xFFFFFFFF),
-    outline = Color(0xFFE0D8CA),
-    outlineVariant = Color(0xFFE8E1D6),
+    onSurface = Color(0xFF14201C),
+    surfaceVariant = Color(0xFFF1F4F2),
+    onSurfaceVariant = Color(0xFF63706A),
+    surfaceContainer = Color(0xFFF4F6F5),
+    surfaceContainerHigh = Color(0xFFF7F9F8),
+    surfaceContainerHighest = Color(0xFFF4F6F5),
+    outline = Color(0xFFE3E8E5),
+    outlineVariant = Color(0xFFE9EDEB),
     error = Color(0xFFB3261E),
-    errorContainer = Color(0xFFFFDAD6),
+    errorContainer = Color(0xFFFFE0DB),
     onErrorContainer = Color(0xFF410002)
 )
 
 val DonutColors = listOf(
-    Color(0xFFFFB323), Color(0xFFFF4D6D), Color(0xFF9B7BFF),
-    Color(0xFF4FE0A8), Color(0xFFFF7A45), Color(0xFF5AA9FF)
+    Color(0xFF2F6BD0), Color(0xFFF2785C), Color(0xFF3E9B72),
+    Color(0xFFF2B134), Color(0xFF8B6FD6), Color(0xFF6FA8F0)
 )
 
 /** Brass, like the real thing. The contacts are a darker tone of the same metal. */
@@ -157,6 +154,16 @@ fun merchantColor(merchant: String): Color {
     return DonutColors[kotlin.math.abs(key.hashCode()) % DonutColors.size]
 }
 
+private val Type = Typography().let {
+    it.copy(
+        headlineLarge = it.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+        headlineSmall = it.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+        titleLarge = it.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+        titleMedium = it.titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleSmall = it.titleSmall.copy(fontWeight = FontWeight.Bold)
+    )
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -193,8 +200,10 @@ fun SpendTheme(mode: ThemeMode = ThemePref.mode, content: @Composable () -> Unit
         shapes = Shapes(
             small = RoundedCornerShape(14.dp),
             medium = RoundedCornerShape(24.dp),
-            large = RoundedCornerShape(28.dp)
+            large = RoundedCornerShape(28.dp),
+            extraLarge = RoundedCornerShape(32.dp)
         ),
+        typography = Type,
         content = content
     )
 }

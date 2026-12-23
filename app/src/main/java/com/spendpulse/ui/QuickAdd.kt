@@ -126,7 +126,7 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Pay ${target.name ?: target.vpa}") },
         text = {
-            Column {
+            Column(Modifier.enter()) {
                 Text(target.vpa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     amount, { amount = it.filter { c -> c.isDigit() || c == '.' } },
@@ -174,9 +174,9 @@ fun QuickCaptureRow(onVoice: (QuickAdd) -> Unit, onBill: (BillGuess) -> Unit, on
     val ctx = LocalContext.current
     val voice = rememberVoiceAdd(onVoice)
     val bill = rememberBillScan(onBill)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(voice, Modifier.weight(1f)) { Text("\uD83C\uDFA4 Say it") }
-        FilledTonalButton(bill, Modifier.weight(1f)) { Text("\uD83E\uDDFE Scan bill") }
-        FilledTonalButton({ scanUpi(ctx, onScanPay) }, Modifier.weight(1f)) { Text("\uD83D\uDCF2 Scan & pay") }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        QuickTile(QuickArt.MIC, "Say it", Pastel.LILAC, Modifier.weight(1f), voice)
+        QuickTile(QuickArt.BILL, "Scan bill", Pastel.YELLOW, Modifier.weight(1f), bill)
+        QuickTile(QuickArt.QR, "Scan & pay", Pastel.GREEN, Modifier.weight(1f)) { scanUpi(ctx, onScanPay) }
     }
 }

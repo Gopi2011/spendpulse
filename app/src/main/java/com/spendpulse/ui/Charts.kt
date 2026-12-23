@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -73,6 +75,12 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
     val top = (totals.values.maxOrNull() ?: 0L).coerceAtLeast(maxOf(avg, 1L))
     val biggest = totals.maxByOrNull { it.value }
     var picked by remember(d.label) { mutableStateOf<Int?>(null) }
+    // Bars rise one after another, left to right, each overshooting a little.
+    val wave = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(d.label) {
+        wave.snapTo(0f)
+        wave.animateTo(1f, androidx.compose.animation.core.tween(1500, easing = androidx.compose.animation.core.LinearEasing))
+    }
 
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -81,7 +89,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
     val measurer = rememberTextMeasurer()
     val tick = TextStyle(fontSize = 10.sp, color = muted)
 
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter()) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Day by day", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -119,6 +127,8 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
 
                 drawLine(ink.copy(alpha = .10f), Offset(left, floor), Offset(left + w, floor), 1f)
                 for (day in 1..days) {
+                    val local = ((wave.value - (day - 1f) / days * .6f) / .4f).coerceIn(0f, 1f)
+                    val rise = androidx.compose.animation.core.EaseOutBack.transform(local)
                     val cx = left + slot * (day - 0.5f)
                     val list = byDay[day].orEmpty()
                     val isPicked = picked == day
@@ -134,7 +144,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
                         var y = floor
                         // biggest payment at the bottom, smaller ones stacked on it
                         for (t in list) {
-                            val h = (t.amountPaise.toFloat() / top) * (floor - ceiling)
+                            val h = (t.amountPaise.toFloat() / top) * (floor - ceiling) * rise
                             val c = categoryColor(t.category, categoryOrder)
                             val alpha = if (picked == null || isPicked) 1f else .35f
                             drawRect(
@@ -154,7 +164,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
                 if (avg > 0) {
                     val ay = floor - (avg.toFloat() / top) * (floor - ceiling)
                     drawLine(
-                        ink.copy(alpha = .45f), Offset(left, ay), Offset(left + w, ay), 1.2.dp.toPx(),
+                        ink.copy(alpha = .45f), Offset(left, ay), Offset(left + w * wave.value, ay), 1.2.dp.toPx(),
                         pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
                     )
                 }
@@ -235,7 +245,7 @@ fun PaymentSwarm(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Uni
     // Laid out once per frame and reused by the tap handler, so a tap lands on what you see.
     val placed = remember { Hits<Txn>() }
 
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter()) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(
@@ -314,7 +324,8 @@ fun MoneyFlow(d: Dashboard) {
         if (rest > 0) top + Stream("Everything else", rest, DonutColors[5 % DonutColors.size]) else top
     }
 
-    Card(Modifier.fillMaxWidth()) {
+    val flow = grow(1f, 1100, 200)
+    Card(Modifier.fillMaxWidth().enter()) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(
@@ -332,6 +343,7 @@ fun MoneyFlow(d: Dashboard) {
                     .fillMaxWidth()
                     .height(188.dp)
             ) {
+                clipRect(right = size.width * flow) {
                 val barW = 22.dp.toPx()
                 val gap = 3.dp.toPx()
                 val top = 8.dp.toPx()
@@ -376,6 +388,7 @@ fun MoneyFlow(d: Dashboard) {
                     sy += hs
                     ty += hgt + gap
                 }
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -408,123 +421,6 @@ fun MoneyFlow(d: Dashboard) {
             )
         }
     }
-}
-
-/**
- * Who you paid, as an orbit: you in the middle, each person a node on the ring,
- * sized and linked by how much went their way. Tap a node for their payments.
- */
-@Composable
-fun PeopleOrbit(people: List<PersonSpend>, onPick: (PersonSpend) -> Unit) {
-    if (people.isEmpty()) return
-    val take = people.take(6)
-    val biggest = take.maxOf { it.totalPaise }.coerceAtLeast(1L)
-    val total = people.sumOf { it.totalPaise }
-    val marigold = MaterialTheme.colorScheme.primary
-    val onMarigold = MaterialTheme.colorScheme.onPrimary
-    val ink = MaterialTheme.colorScheme.onSurface
-    val measurer = rememberTextMeasurer()
-    val placed = remember { Hits<PersonSpend>() }
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(
-                    "Sent to people", style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(rupees(total), fontWeight = FontWeight.Bold)
-            }
-            Canvas(
-                Modifier
-                    .fillMaxWidth()
-                    .height(232.dp)
-                    .pointerInput(take) {
-                        detectTapGestures { at ->
-                            placed.items
-                                .filter { (c, r, _) -> hypot(c.x - at.x, c.y - at.y) <= r + 12f }
-                                .minByOrNull { (c, _, _) -> hypot(c.x - at.x, c.y - at.y) }
-                                ?.let { onPick(it.third) }
-                        }
-                    }
-            ) {
-                val ox = size.width / 2f
-                val oy = size.height / 2f - 4.dp.toPx()
-                val ring = 68.dp.toPx()
-                val hub = 25.dp.toPx()
-
-                // the dashed ring
-                drawCircle(
-                    ink.copy(alpha = .10f), ring, Offset(ox, oy),
-                    style = Stroke(
-                        width = 1f,
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                            floatArrayOf(2.dp.toPx(), 6.dp.toPx())
-                        )
-                    )
-                )
-
-                val out = ArrayList<Triple<Offset, Float, PersonSpend>>(take.size)
-                take.forEachIndexed { i, p ->
-                    val angle = Math.toRadians(-90.0 + 360.0 / take.size * i)
-                    val px = ox + ring * cos(angle).toFloat()
-                    val py = oy + ring * sin(angle).toFloat()
-                    val share = sqrt(p.totalPaise.toFloat() / biggest)
-                    val r = 10.dp.toPx() + share * 12.dp.toPx()
-                    val c = DonutColors[i % DonutColors.size]
-
-                    drawLine(
-                        c.copy(alpha = .38f), Offset(ox, oy), Offset(px, py),
-                        strokeWidth = 1.2.dp.toPx() + (p.totalPaise.toFloat() / biggest) * 4.dp.toPx(),
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round
-                    )
-                    drawCircle(c.copy(alpha = .14f), r + 7.dp.toPx(), Offset(px, py))
-                    drawCircle(c.copy(alpha = .92f), r, Offset(px, py))
-
-                    // name above, amount below, nudged inward so neither runs off the card
-                    val above = py <= oy
-                    val lx = px.coerceIn(34.dp.toPx(), size.width - 34.dp.toPx())
-                    val nameY = if (above) py - r - 26.dp.toPx() else py + r + 6.dp.toPx()
-                    val amtY = if (above) py - r - 13.dp.toPx() else py + r + 19.dp.toPx()
-                    val short = if (p.name.length > 11) p.name.take(10) + "\u2026" else p.name
-
-                    centredText(measurer, short, lx, nameY, 11.5.sp.value, ink.copy(alpha = .92f), true)
-                    centredText(measurer, rupees(p.totalPaise), lx, amtY, 11.sp.value, ink.copy(alpha = .55f), false)
-                    out.add(Triple(Offset(px, py), r, p))
-                }
-                placed.items = out
-
-                // "You" at the centre, drawn last so it sits over the links
-                drawCircle(marigold.copy(alpha = .16f), hub + 8.dp.toPx(), Offset(ox, oy))
-                drawCircle(marigold, hub, Offset(ox, oy))
-                centredText(measurer, "You", ox, oy - 7.dp.toPx(), 12.sp.value, onMarigold, true)
-            }
-            Text(
-                "Tap anyone to see every payment",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-/** Canvas has no text-align, so measure first and shift left by half the width. */
-private fun DrawScope.centredText(
-    measurer: TextMeasurer,
-    text: String,
-    cx: Float,
-    y: Float,
-    sizeSp: Float,
-    color: Color,
-    bold: Boolean
-) {
-    val style = TextStyle(
-        fontSize = sizeSp.sp, color = color,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-        textAlign = TextAlign.Center
-    )
-    val laid = measurer.measure(text, style)
-    drawText(laid, topLeft = Offset(cx - laid.size.width / 2f, y))
 }
 
 /** Day of the month for a timestamp, without dragging Calendar into the draw loop. */

@@ -1,5 +1,11 @@
 package com.spendpulse.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -66,9 +72,20 @@ fun SetupGuide(onClose: () -> Unit) {
         title = { Text(s.title, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                s.picture()
-                Spacer(Modifier.height(14.dp))
-                Text(s.body, style = MaterialTheme.typography.bodyMedium)
+                AnimatedContent(
+                    step,
+                    transitionSpec = {
+                        val way = if (targetState > initialState) 1 else -1
+                        (slideInHorizontally { way * it } + fadeIn()).togetherWith(slideOutHorizontally { -way * it } + fadeOut())
+                    },
+                    label = "step"
+                ) { n ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        steps[n].picture()
+                        Spacer(Modifier.height(14.dp))
+                        Text(steps[n].body, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     steps.indices.forEach { i ->

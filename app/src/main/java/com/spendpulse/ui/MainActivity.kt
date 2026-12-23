@@ -15,6 +15,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -84,10 +90,18 @@ class MainActivity : FragmentActivity() {
                         }
                         importOldMessagesOnce()
                     }
-                    when {
-                        !onboarded -> PinSetupScreen(lock, this@MainActivity, allowSkip = true) { onboarded = true; locked = false }
-                        locked -> LockScreen(lock, this@MainActivity) { locked = false }
-                        else -> AppRoot(viewModel(), lock, this@MainActivity) { locked = true }
+                    AnimatedContent(
+                        targetState = when { !onboarded -> 0; locked -> 1; else -> 2 },
+                        transitionSpec = {
+                            (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = .92f)).togetherWith(fadeOut(tween(180)))
+                        },
+                        label = "gate"
+                    ) { gate ->
+                        when (gate) {
+                            0 -> PinSetupScreen(lock, this@MainActivity, allowSkip = true) { onboarded = true; locked = false }
+                            1 -> LockScreen(lock, this@MainActivity) { locked = false }
+                            else -> AppRoot(viewModel(), lock, this@MainActivity) { locked = true }
+                        }
                     }
                 }
             }

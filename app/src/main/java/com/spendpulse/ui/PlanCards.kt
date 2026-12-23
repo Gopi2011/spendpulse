@@ -45,7 +45,7 @@ fun ChargedTwiceCard(vm: MainViewModel) {
     val time = DateFormat.getTimeInstance(DateFormat.SHORT)
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(first.timestamp))
     Card(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().enter(),
         colors = CardDefaults.cardColors(containerColor = Coral.copy(alpha = .12f)),
         border = androidx.compose.foundation.BorderStroke(1.dp, Coral.copy(alpha = .4f))
     ) {
@@ -102,67 +102,8 @@ fun ChargedTwiceCard(vm: MainViewModel) {
 
 // ───────────────────────────── Bank charges ─────────────────────────────
 
-/** "₹1,180 lost to bank charges this year", broken down by kind. Hidden when there are none. */
-@Composable
-fun BankChargesCard(vm: MainViewModel, onSeeAll: () -> Unit) {
-    val list by vm.bankCharges.collectAsStateWithLifecycle()
-    if (list.isEmpty()) return
-    val total = list.sumOf { it.amountPaise }
-    val byKind = list.groupBy { it.merchant.substringAfter("\u00b7").trim().ifEmpty { "Other" } }
-        .map { (k, l) -> Triple(k, l.size, l.sumOf { it.amountPaise }) }
-        .sortedByDescending { it.third }
-    val top = byKind.first().third.coerceAtLeast(1)
-    Card(Modifier.fillMaxWidth().clickable { vm.query.value = TxnParser.CHARGE_PREFIX; onSeeAll() }) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                "TAKEN BY YOUR BANK THIS YEAR", fontSize = 12.sp, letterSpacing = 0.4.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(rupees2(total), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Coral, modifier = Modifier.padding(vertical = 2.dp))
-            Text(
-                "in fees and penalties \u2014 not things you bought",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-            byKind.forEach { (kind, n, sum) ->
-                Column(Modifier.padding(vertical = 5.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
-                        Row {
-                            Text(kind, style = MaterialTheme.typography.bodyMedium)
-                            Text("  \u00d7 $n", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(rupees2(sum), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    }
-                    Box(
-                        Modifier.fillMaxWidth().height(7.dp).padding(top = 1.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth((sum.toFloat() / top).coerceIn(0.05f, 1f)).fillMaxHeight()
-                                .clip(CircleShape).background(Brush.horizontalGradient(listOf(Coral, Orange)))
-                        )
-                    }
-                }
-            }
-            val tip = chargeTip(byKind.first().first)
-            if (tip != null) Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Marigold.copy(alpha = .12f)).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("\uD83D\uDCA1", fontSize = 13.sp)
-                Text(tip, style = MaterialTheme.typography.bodySmall)
-            }
-            Text(
-                "See all bank charges \u2192", color = Marigold, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-        }
-    }
-}
-
 /** One practical line for the biggest kind of charge. General guidance, not bank-specific rules. */
-private fun chargeTip(kind: String): String? = when (kind) {
+internal fun chargeTip(kind: String): String? = when (kind) {
     "Low balance penalty" -> "Keep the minimum balance, or ask the bank to move you to a zero-balance account."
     "Late fee", "Interest charged" -> "Add the card's due date as a bill so a reminder comes before it."
     "ATM fee" -> "Free ATM withdrawals are limited each month; UPI to a shop avoids the fee."
@@ -206,7 +147,7 @@ fun PaydayPlanCard(d: Dashboard) {
     if (editing) PlanEditor(plan, d.income) { editing = false }
     val s = planSummary(d, plan)
 
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter()) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Payday plan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -314,7 +255,7 @@ private fun PlanEditor(plan: Plan, detectedIncome: Long, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text("Payday plan") },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe()) {
+            Column(Modifier.enter().heightIn(max = 460.dp).verticalScrollSafe()) {
                 OutlinedTextField(
                     income, { income = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
                     label = { Text("Monthly income (\u20b9)") }, singleLine = true,

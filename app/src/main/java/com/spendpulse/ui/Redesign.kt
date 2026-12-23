@@ -1,0 +1,385 @@
+package com.spendpulse.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** The pastel grounds. Each has a deep twin for dark mode, so ink on top stays readable. */
+enum class Pastel(private val light: Long, private val dark: Long) {
+    GREEN(0xFFC3E59C, 0xFF24401F),
+    BLUE(0xFFC5E0FF, 0xFF182F4D),
+    PEACH(0xFFFFD0B0, 0xFF4A2B1B),
+    PINK(0xFFFFCEDA, 0xFF46212D),
+    YELLOW(0xFFFFE6A8, 0xFF42340F),
+    LILAC(0xFFE2D8FF, 0xFF2F2750);
+
+    val color: Color
+        @Composable get() = Color(if (MaterialTheme.colorScheme.background.luminance() < .5f) dark else light)
+}
+
+fun pastelFor(category: String): Pastel = when (artFor(category)) {
+    Art.CUP -> Pastel.PEACH
+    Art.BAG -> Pastel.PINK
+    Art.CAR -> Pastel.BLUE
+    Art.HOUSE -> Pastel.GREEN
+    Art.COINS -> Pastel.YELLOW
+    else -> Pastel.LILAC
+}
+
+@Composable
+fun PastelCard(
+    tone: Pastel,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier
+            .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
+            .clip(shape).background(tone.color).padding(18.dp),
+        content = content
+    )
+}
+
+/** A bar that fills with a spring. */
+@Composable
+fun FillBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { go = true }
+    val f by animateFloatAsState(
+        if (go) fraction.coerceIn(0f, 1f) else 0f,
+        spring(dampingRatio = .8f, stiffness = Spring.StiffnessVeryLow), label = "fill"
+    )
+    Box(modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))) {
+        Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(color, CircleShape))
+    }
+}
+
+/** The green wallet card at the top of Home. */
+@Composable
+fun BalanceCard(
+    title: String,
+    amount: String,
+    note: String?,
+    fraction: Float?,
+    over: Boolean,
+    inLabel: String,
+    inValue: String,
+    outLabel: String,
+    outValue: String
+) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    PastelCard(Pastel.GREEN, Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(amount, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                if (note != null) Text(
+                    note, style = MaterialTheme.typography.bodySmall,
+                    color = if (over) MaterialTheme.colorScheme.error else ink.copy(alpha = .7f)
+                )
+            }
+            Box {
+                ArtView(Art.WALLET, Modifier.size(if (LocalConfiguration.current.screenWidthDp < 360) 76.dp else 100.dp))
+                FlyingCoin(Modifier.align(Alignment.TopStart))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (fraction != null) FillBar(fraction, if (over) MaterialTheme.colorScheme.error else ink)
+        else HorizontalDivider(color = ink.copy(alpha = .12f))
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth()) {
+            FlowStat("\u2199", inLabel, inValue, Modifier.weight(1f))
+            FlowStat("\u2197", outLabel, outValue, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun FlowStat(arrow: String, label: String, value: String, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.size(30.dp).background(MaterialTheme.colorScheme.background.copy(alpha = .55f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) { Text(arrow, fontWeight = FontWeight.Bold) }
+        Column {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+    }
+}
+
+/** A line that draws itself from left to right. */
+@Composable
+fun Spark(values: List<Long>, color: Color, modifier: Modifier) {
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { go = true }
+    val p by animateFloatAsState(if (go) 1f else 0f, tween(1100), label = "spark")
+    Canvas(modifier) {
+        if (values.size < 2) return@Canvas
+        val max = values.max().coerceAtLeast(1L).toFloat()
+        val step = size.width / (values.size - 1)
+        val pts = values.mapIndexed { i, v -> Offset(i * step, size.height - 4.dp.toPx() - (v / max) * (size.height - 8.dp.toPx())) }
+        val n = (p * (pts.size - 1)).toInt()
+        val part = p * (pts.size - 1) - n
+        val path = Path().apply { moveTo(pts[0].x, pts[0].y) }
+        var end = pts[0]
+        for (i in 1..n) { end = pts[i]; path.lineTo(end.x, end.y) }
+        if (n < pts.size - 1) {
+            end = Offset(pts[n].x + (pts[n + 1].x - pts[n].x) * part, pts[n].y + (pts[n + 1].y - pts[n].y) * part)
+            path.lineTo(end.x, end.y)
+        }
+        drawPath(path, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        drawCircle(color, 3.5.dp.toPx(), end)
+    }
+}
+
+/** One of the two small cards under the balance. */
+@Composable
+fun MiniCard(
+    tone: Pastel, title: String, amount: String, foot: String,
+    modifier: Modifier, onClick: () -> Unit, bottom: @Composable ColumnScope.() -> Unit
+) {
+    PastelCard(tone, modifier.height(188.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), onClick) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text("\u2197", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(amount, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(foot, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
+        bottom()
+    }
+}
+
+class RhythmDay(val day: Int, val weekday: String, val total: Long, val count: Int)
+
+/** A week of spending as tall pills. Tap a day; the arrows move a week at a time. */
+@Composable
+fun RhythmCard(
+    days: List<RhythmDay>,
+    today: Int?,
+    selected: Int,
+    title: String,
+    amount: String,
+    foot: String,
+    art: Art,
+    onSelect: (Int) -> Unit
+) {
+    if (days.isEmpty()) return
+    val week = (selected - 1).coerceIn(0, days.size - 1) / 7
+    val start = (week * 7).coerceAtMost((days.size - 7).coerceAtLeast(0))
+    val shown = days.subList(start, (start + 7).coerceAtMost(days.size))
+    val max = days.maxOf { it.total }.coerceAtLeast(1L).toFloat()
+    val strong = MaterialTheme.colorScheme.secondary
+    val ink = MaterialTheme.colorScheme.onSurface
+    val paper = MaterialTheme.colorScheme.background
+
+    PastelCard(Pastel.BLUE, Modifier.fillMaxWidth()) {
+        Text("YOUR DAILY RHYTHM", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium)
+                Text(amount, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text(foot, style = MaterialTheme.typography.bodySmall)
+            }
+            ArtView(art, Modifier.size(84.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            shown.forEachIndexed { index, d -> key(d.day) {
+                val on = d.day == selected
+                val pill by animateColorAsState(if (on) paper.copy(alpha = .65f) else Color.Transparent, label = "pill")
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(pill)
+                        .clickable { onSelect(d.day) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.height(96.dp), contentAlignment = Alignment.BottomCenter) {
+                        var go by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) { kotlinx.coroutines.delay(index * 90L); go = true }
+                        val h by animateFloatAsState(
+                            if (go && d.total > 0) (d.total / max).coerceAtLeast(.14f) else .05f,
+                            spring(dampingRatio = .4f, stiffness = Spring.StiffnessLow), label = "bar"
+                        )
+                        Box(
+                            Modifier.width(22.dp).height(96.dp * h.coerceIn(0f, 1.1f)).clip(CircleShape)
+                                .background(if (d.total == 0L) ink.copy(alpha = .14f) else if (on) strong else strong.copy(alpha = .6f))
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(d.weekday, fontSize = 10.sp, color = ink.copy(alpha = .6f))
+                    Box(
+                        Modifier.size(24.dp).background(if (d.day == today) ink else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { Text("${d.day}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (d.day == today) paper else ink) }
+                }
+            } }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            RoundKey("\u2039", start > 0) { onSelect((shown.first().day - 1).coerceAtLeast(1)) }
+            Text("${shown.first().day} \u2013 ${shown.last().day}", style = MaterialTheme.typography.labelLarge)
+            RoundKey("\u203A", shown.last().day < days.size) { onSelect((shown.last().day + 7).coerceAtMost(days.size)) }
+        }
+    }
+}
+
+@Composable
+private fun RoundKey(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(34.dp).clip(CircleShape)
+            .background(MaterialTheme.colorScheme.background.copy(alpha = if (enabled) .7f else .25f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(text, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .3f)) }
+}
+
+/** A category as a pastel pocket with its object. */
+@Composable
+fun PocketTile(
+    name: String, category: String, amount: String, foot: String, fraction: Float?, over: Boolean,
+    modifier: Modifier, onClick: () -> Unit, order: Int = 0
+) {
+    PastelCard(pastelFor(category), modifier.height(192.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), onClick) {
+        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ArtView(artFor(category), Modifier.size(70.dp).align(Alignment.End), delayMs = 200 + order * 220)
+        Spacer(Modifier.weight(1f))
+        Text(amount, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(foot, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = .7f))
+        if (fraction != null) {
+            Spacer(Modifier.height(6.dp))
+            FillBar(fraction, if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** App mark and name, with one round button on the right. */
+@Composable
+fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onIcon: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(34.dp).background(Color(0xFF143D2E), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(22.dp)) {
+                val w = size.width
+                val pulse = Path().apply {
+                    moveTo(0f, w * .55f); lineTo(w * .28f, w * .55f); lineTo(w * .44f, w * .18f)
+                    lineTo(w * .62f, w * .82f); lineTo(w * .74f, w * .55f); lineTo(w, w * .55f)
+                }
+                drawPath(pulse, Color(0xFFC3E59C), style = Stroke(w * .12f, cap = StrokeCap.Round))
+            }
+        }
+        Text("SpendPulse", Modifier.padding(start = 10.dp).weight(1f), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground)
+        Box(
+            Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClick = onSettings),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.Settings, "Settings", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onIcon),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+    }
+}
+
+/** Four tabs with Add in the middle. A pill slides to the chosen tab and its icon jumps. */
+@Composable
+fun FloatingBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var presses by remember { mutableIntStateOf(0) }
+    val turn by animateFloatAsState(presses * 180f, spring(dampingRatio = .5f, stiffness = Spring.StiffnessLow), label = "add")
+    Box(Modifier.fillMaxWidth().background(c.background).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Surface(shape = RoundedCornerShape(30.dp), color = c.surfaceVariant, shadowElevation = 6.dp) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
+                val plus = 64.dp
+                val slot = (maxWidth - plus) / items.size
+                if (selected < items.size) {
+                    val x by animateDpAsState(
+                        slot * selected + if (selected >= items.size / 2) plus else 0.dp,
+                        spring(dampingRatio = .65f, stiffness = Spring.StiffnessMediumLow), label = "pill"
+                    )
+                    Box(Modifier.offset(x = x).width(slot).height(52.dp).clip(RoundedCornerShape(22.dp)).background(Pastel.GREEN.color))
+                }
+                Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items.forEachIndexed { i, (label, icon) ->
+                        if (i == items.size / 2) Box(Modifier.width(plus), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.size(52.dp).pressable { presses++; onAdd() }.clip(CircleShape).background(c.primary),
+                                contentAlignment = Alignment.Center
+                            ) { Text("+", Modifier.graphicsLayer { rotationZ = turn }, fontSize = 28.sp, color = c.onPrimary) }
+                        }
+                        val on = i == selected
+                        val jump by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = .35f, stiffness = Spring.StiffnessLow), label = "jump")
+                        Column(
+                            Modifier.width(slot).fillMaxHeight().clip(RoundedCornerShape(22.dp)).clickable { onSelect(i) },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(icon, label, Modifier.size(22.dp).graphicsLayer {
+                                scaleX = 1f + .2f * jump; scaleY = scaleX; translationY = -2.dp.toPx() * jump
+                            }, tint = if (on) c.onSurface else c.onSurfaceVariant)
+                            Text(label, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                color = if (on) c.onSurface else c.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One coin that arcs from the wallet towards the amount, spinning as it goes. */
+@Composable
+private fun FlyingCoin(modifier: Modifier) {
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(600)
+        t.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+    }
+    val p = t.value
+    if (p > 0f && p < 1f) Canvas(
+        modifier.size(24.dp).graphicsLayer {
+            translationX = -120.dp.toPx() * p
+            translationY = (10.dp.toPx() * p) - 50.dp.toPx() * 4f * p * (1f - p)
+            rotationY = 720f * p
+        }
+    ) {
+        drawCircle(Color(0xFFD98E12))
+        drawCircle(Color(0xFFFFC53D), size.minDimension * .42f)
+        drawCircle(Color(0xFFFFDA7A), size.minDimension * .22f)
+    }
+}

@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -34,8 +33,10 @@ fun PinDots(filled: Int, total: Int = AppLock.PIN_LENGTH) {
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         repeat(total) { i ->
             val full = i < filled
+            val pop by animateFloatAsState(if (full) 1.25f else 1f, spring(dampingRatio = .4f), label = "dot")
             Box(
                 Modifier.size(16.dp)
+                    .graphicsLayer { scaleX = pop; scaleY = pop }
                     .background(if (full) on else Color.Transparent, CircleShape)
                     .border(2.dp, if (full) on else off, CircleShape)
             )
@@ -53,7 +54,7 @@ fun PinPad(size: Dp = 72.dp, onDigit: (Char) -> Unit, onDelete: () -> Unit) {
                     if (k.isEmpty()) Spacer(Modifier.size(size))
                     else FilledTonalButton(
                         onClick = { if (k == "⌫") onDelete() else onDigit(k[0]) },
-                        modifier = Modifier.size(size), shape = CircleShape,
+                        modifier = Modifier.size(size).bouncy(), shape = CircleShape,
                         contentPadding = PaddingValues(0.dp)
                     ) { Text(k, style = MaterialTheme.typography.titleLarge) }
                 }
@@ -100,9 +101,9 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         Box(
-            Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            Modifier.enter(0).size(108.dp).background(Pastel.GREEN.color, RoundedCornerShape(34.dp)),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary) }
+        ) { ArtView(Art.WALLET, Modifier.size(84.dp)) }
         Spacer(Modifier.height(16.dp))
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
         Text("Enter your $pinLength-digit PIN", style = MaterialTheme.typography.bodyMedium,
@@ -126,7 +127,13 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
             }
         }
         Spacer(Modifier.height(16.dp))
-        PinDots(pin.length, pinLength)
+        val shake = remember { Animatable(0f) }
+        LaunchedEffect(error, fails) {
+            if (error != null) {
+                for (x in listOf(14f, -12f, 9f, -6f, 0f)) { shake.animateTo(x, tween(55)) }
+            }
+        }
+        Box(Modifier.graphicsLayer { translationX = shake.value.dp.toPx() }) { PinDots(pin.length, pinLength) }
         Text(error ?: " ", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
         PinPad(size = 62.dp, onDigit = ::digit) { pin = pin.dropLast(1) }
     }
