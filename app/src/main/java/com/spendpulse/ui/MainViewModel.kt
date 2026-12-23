@@ -331,7 +331,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val period = if (monthOnly) SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(start))
                     else "All payments"
                 app.contentResolver.openOutputStream(uri, "wt")?.use {
-                    com.spendpulse.data.PdfReport.write(it, rows, period)
+                    com.spendpulse.data.PdfReport.write(it, rows, period, payeeNames.value)
                     true
                 } ?: false
             } catch (_: Exception) { false }

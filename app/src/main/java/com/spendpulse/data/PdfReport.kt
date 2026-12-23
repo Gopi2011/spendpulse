@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.spendpulse.ui.indianGroup
-import com.spendpulse.ui.payeeName
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,7 +44,7 @@ object PdfReport {
         return text.take(n) + "\u2026"
     }
 
-    fun write(out: OutputStream, txns: List<Txn>, period: String) {
+    fun write(out: OutputStream, txns: List<Txn>, period: String, names: Map<String, String>) {
         val rows = txns.sortedByDescending { it.timestamp }
         val counted = rows.filter { !it.excluded }
         val spent = counted.filter { it.isDebit }
@@ -119,7 +118,7 @@ object PdfReport {
             rows.forEach { t ->
                 room(18f) { heading() }
                 c.drawText(day.format(Date(t.timestamp)), LEFT, y, text)
-                val name = payeeName(t) + if (t.excluded) " (not counted)" else ""
+                val name = (names[t.vpa ?: t.merchant.lowercase()] ?: t.merchant) + if (t.excluded) " (not counted)" else ""
                 c.drawText(fit(name, 220f, text), 110f, y, text)
                 c.drawText(fit(t.category, 110f, text), 340f, y, text)
                 val amount = if (t.isDebit) money(t.amountPaise) else "+" + money(t.amountPaise)
