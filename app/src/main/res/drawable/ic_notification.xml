@@ -1,8 +1,0 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Android draws status bar icons in one colour, so this is the pulse from the app mark. -->
-    <path android:pathData="M2,13 L7,13 L10,5 L14,19 L17,11 L18,13 L22,13"
-        android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
-</vector>

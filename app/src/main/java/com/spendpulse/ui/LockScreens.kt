@@ -100,10 +100,7 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            Modifier.enter(0).size(108.dp).background(Pastel.GREEN.color, RoundedCornerShape(34.dp)),
-            contentAlignment = Alignment.Center
-        ) { ArtView(Art.WALLET, Modifier.size(84.dp)) }
+        AppLogo(Modifier.enter(0).size(108.dp))
         Spacer(Modifier.height(16.dp))
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
         Text("Enter your $pinLength-digit PIN", style = MaterialTheme.typography.bodyMedium,
@@ -163,6 +160,8 @@ fun PinSetupScreen(lock: AppLock, activity: FragmentActivity, allowSkip: Boolean
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         if (stage < 2) {
+            AppLogo(Modifier.size(76.dp))
+            Spacer(Modifier.height(16.dp))
             Text(if (stage == 0) "Create a ${AppLock.PIN_LENGTH}-digit PIN" else "Confirm your PIN", style = MaterialTheme.typography.headlineSmall)
             Text("It locks the app and protects your spending data.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(24.dp))

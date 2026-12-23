@@ -1,5 +1,7 @@
 package com.spendpulse.ui
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
@@ -308,16 +310,7 @@ fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onI
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(34.dp).background(Color(0xFF143D2E), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(22.dp)) {
-                val w = size.width
-                val pulse = Path().apply {
-                    moveTo(0f, w * .55f); lineTo(w * .28f, w * .55f); lineTo(w * .44f, w * .18f)
-                    lineTo(w * .62f, w * .82f); lineTo(w * .74f, w * .55f); lineTo(w, w * .55f)
-                }
-                drawPath(pulse, Color(0xFFC3E59C), style = Stroke(w * .12f, cap = StrokeCap.Round))
-            }
-        }
+        AppLogo(Modifier.size(36.dp))
         Text("SpendPulse", Modifier.padding(start = 10.dp).weight(1f), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground)
         Box(
@@ -398,4 +391,14 @@ private fun FlyingCoin(modifier: Modifier) {
         drawCircle(Color(0xFFFFC53D), size.minDimension * .42f)
         drawCircle(Color(0xFFFFDA7A), size.minDimension * .22f)
     }
+}
+
+/** The app's mark, in the version that belongs to the look in use (light or dark). */
+@Composable
+fun AppLogo(modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Image(
+        painterResource(if (dark) com.spendpulse.R.drawable.logo_dark else com.spendpulse.R.drawable.logo_light),
+        contentDescription = null, modifier = modifier
+    )
 }

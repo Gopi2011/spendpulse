@@ -105,7 +105,7 @@ class SpendApp : Application() {
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle("New transaction").build()
             val n = NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification).setColor(0xFF217A57.toInt())
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.resources, R.drawable.art_wallet))
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.resources, R.drawable.logo_dark))
                 .setContentTitle((if (t.isDebit) "Spent " else "Received ") + rupees(t.amountPaise) + (if (t.isDebit) " at " else " from ") + t.merchant)
                 .setContentText(t.category)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicView)
@@ -127,7 +127,7 @@ class SpendApp : Application() {
         val setAside = plan.items.sumOf { it.paise }
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification).setColor(0xFF217A57.toInt())
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.resources, R.drawable.art_wallet))
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.resources, R.drawable.logo_dark))
             .setContentTitle("Payday: " + rupees(t.amountPaise) + " arrived")
             .setContentText("Set aside " + rupees(setAside) + " first. " + rupees((income - setAside).coerceAtLeast(0)) + " is yours to spend this month.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(

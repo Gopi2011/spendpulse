@@ -45,7 +45,7 @@
         <service
             android:name=".QuickAddTileService"
             android:exported="true"
-            android:icon="@drawable/ic_tile"
+            android:icon="@drawable/ic_notification"
             android:label="Add cash"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

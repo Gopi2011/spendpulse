@@ -89,7 +89,7 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             id,
             NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification).setColor(0xFF217A57.toInt())
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.art_wallet))
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_dark))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setAutoCancel(true)
