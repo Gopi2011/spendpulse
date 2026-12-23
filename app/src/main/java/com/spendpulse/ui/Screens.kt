@@ -732,39 +732,35 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
 @Composable
 fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onCategories: () -> Unit) {
     var editing by remember { mutableStateOf<String?>(null) }
-    // Only the everyday ones, plus any with a budget or spending, so the grid stays short.
+    // Categories the user made come first, newest on top, so a new one is seen straight away.
+    // Then the everyday ones, and any other that has a payment or a budget.
     val everyday = listOf("Food", "Groceries", "Travel", "Bills", "Shopping", "Entertainment", "Health", "Other")
-    val keys = listOf("Total") + CategoryStore.all.collectAsState().value.filter { c ->
-        c in everyday || c !in CategoryStore.builtIn || budgets[c] != null || d.byCategory.any { it.first == c }
-    }
+    val used by vm.usedCategories.collectAsStateWithLifecycle()
+    val (own, standard) = CategoryStore.all.collectAsState().value.partition { it !in CategoryStore.builtIn }
+    val keys = listOf("Total") + own.reversed() +
+        standard.filter { it in everyday || it in used || budgets[it] != null }
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         item { PaydayPlanCard(d) }
         item { ActionRow("All categories", onClick = onCategories) }
-        items(keys.chunked(2)) { pair ->
-            Row(Modifier.fillMaxWidth().enter(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { key ->
-                    val limit = budgets[key]
-                    val spent = if (key == "Total") d.spent else d.byCategory.firstOrNull { it.first == key }?.second ?: 0L
-                    val over = limit != null && spent > limit
-                    PocketTile(
-                        name = if (key == "Total") "Overall" else key,
-                        category = key,
-                        amount = rupees(rolling(spent)),
-                        foot = when {
-                            limit == null -> "Tap to set budget"
-                            over -> "${rupees(spent - limit)} over ${rupees(limit)}"
-                            else -> "${rupees(limit - spent)} left of ${rupees(limit)}"
-                        },
-                        fraction = limit?.let { spent.toFloat() / it.coerceAtLeast(1) },
-                        over = over,
-                        modifier = Modifier.weight(1f),
-                        order = keys.indexOf(key).coerceAtMost(5),
-                        onClick = { editing = key }
-                    )
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
+        item {
+            val limit = budgets["Total"]
+            val over = limit != null && d.spent > limit
+            PocketTile(
+                name = "Overall", category = "Total", amount = rupees(rolling(d.spent)),
+                foot = when {
+                    limit == null -> "Tap to set budget"
+                    over -> "${rupees(d.spent - limit)} over ${rupees(limit)}"
+                    else -> "${rupees(limit - d.spent)} left of ${rupees(limit)}"
+                },
+                fraction = limit?.let { d.spent.toFloat() / it.coerceAtLeast(1) },
+                over = over, modifier = Modifier.fillMaxWidth(), order = 0,
+                onClick = { editing = "Total" }
+            )
+        }
+        itemsIndexed(keys.drop(1), key = { _, k -> k }) { i, key ->
+            val spent = d.byCategory.firstOrNull { it.first == key }?.second ?: 0L
+            BudgetCategoryCard(key, d.txns, spent, budgets[key], i) { editing = key }
         }
     }
     editing?.let { key ->
@@ -795,7 +791,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
 
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Text("Settings", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
-        item { AlertFloorCard(vm) }
+        item { SmsLimitsGroup(vm) }
         item { CategoryHeader(onClick = onCategories) }
         item {
             SettingsGroup("Appearance", "Light, dark or like your phone", Art.PALETTE, Pastel.LILAC, 1) {
@@ -1423,46 +1419,6 @@ fun SmallPaymentsNotice() {
             TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }) { Text("Turn on notification access") }
-        }
-    }
-}
-
-/** What each of your banks will and will not text you about. */
-@Composable
-fun AlertFloorCard(vm: MainViewModel) {
-    val cards by vm.cards.collectAsStateWithLifecycle()
-    if (cards.isEmpty()) return
-    val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
-    var hidden by remember { mutableStateOf(prefs.getBoolean("floor_card_hidden", false)) }
-    fun hide(value: Boolean) { hidden = value; prefs.edit().putBoolean("floor_card_hidden", value).apply() }
-    if (hidden) {
-        TextButton({ hide(false) }) { Text("Show bank SMS limits") }
-        return
-    }
-    PastelCard(Pastel.YELLOW, Modifier.fillMaxWidth().enter()) {
-        ArtView(Art.BELL, Modifier.size(64.dp).align(Alignment.End))
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(
-                "SMS from 1 January 2027", style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            // The floor is set per bank, so a bank with two cards is still one line.
-            cards.map { it.bank }.filter { it != "Other" }.distinct().forEach { bank ->
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text(bank, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "above " + rupees(SmsAlertFloor.forBank(bank)) + " only",
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            Text(
-                "Anything at or below those amounts arrives through UPI notifications instead, " +
-                    "or on your statement at the end of the month.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            TextButton({ hide(true) }, Modifier.align(Alignment.End)) { Text("Hide") }
         }
     }
 }

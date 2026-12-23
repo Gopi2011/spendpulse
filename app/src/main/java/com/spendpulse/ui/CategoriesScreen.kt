@@ -55,7 +55,7 @@ fun categoryInfo(name: String): CategoryInfo {
 
 /** One sub-category: an icon (or the service's mark) with its name under it. */
 @Composable
-fun SubTile(sub: SubCategory, brand: Boolean, selected: Boolean, order: Int = 0, color: Color = MaterialTheme.colorScheme.onSurface, spent: Long = 0, onClick: () -> Unit) {
+fun SubTile(sub: SubCategory, brand: Boolean, selected: Boolean, order: Int = 0, color: Color = MaterialTheme.colorScheme.onSurface, spent: Long = 0, waving: Boolean = true, onClick: () -> Unit) {
     // The colour glides to the new one the moment the category is recoloured.
     val tint by animateColorAsState(color, tween(500), label = "subTint")
     // A slow wave along the row: each icon rises a moment after the one before it.
@@ -74,7 +74,7 @@ fun SubTile(sub: SubCategory, brand: Boolean, selected: Boolean, order: Int = 0,
         }
         Box(
             Modifier.pop(order)
-                .graphicsLayer { translationY = kotlin.math.sin(wave.value - order * .7f) * 3.dp.toPx() }
+                .graphicsLayer { translationY = if (waving) kotlin.math.sin(wave.value - order * .7f) * 3.dp.toPx() else 0f }
                 .size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
                 .background(tint.copy(alpha = if (selected) .34f else .14f)),
             contentAlignment = Alignment.Center

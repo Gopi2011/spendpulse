@@ -6,6 +6,9 @@ import android.app.DatePickerDialog
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -16,6 +19,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.Smartphone
@@ -48,6 +54,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val editorDay = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val quickDay = DateTimeFormatter.ofPattern("d MMM")
 
 /** Each block fades up into place, one after another. Up and down only, never sideways. */
 @Composable
@@ -79,25 +86,68 @@ private fun Segment(label: String, on: Boolean, modifier: Modifier, onClick: () 
     ) { Text(label, color = ink, fontWeight = FontWeight.ExtraBold) }
 }
 
+private class LoanType(val name: String, val icon: ImageVector, val color: Color)
+
 private val loanTypes = listOf(
-    SubCategory("Bike loan", Icons.Filled.TwoWheeler),
-    SubCategory("Car loan", Icons.Filled.DirectionsCar),
-    SubCategory("Phone", Icons.Filled.Smartphone),
-    SubCategory("Home loan", Icons.Filled.Home),
-    SubCategory("Personal", Icons.Filled.Person)
+    LoanType("Home loan", Icons.Filled.Home, Color(0xFF2F6BD0)),
+    LoanType("Car loan", Icons.Filled.DirectionsCar, Color(0xFFE0603F)),
+    LoanType("Bike loan", Icons.Filled.TwoWheeler, Color(0xFF2E8A62)),
+    LoanType("Personal loan", Icons.Filled.Person, Color(0xFF7A5CC9)),
+    LoanType("Education loan", Icons.Filled.School, Color(0xFF9A6B00)),
+    LoanType("Gold loan", Icons.Filled.Diamond, Color(0xFFB8860B)),
+    LoanType("Phone EMI", Icons.Filled.Smartphone, Color(0xFF0B7C8C)),
+    LoanType("Appliance EMI", Icons.Filled.Tv, Color(0xFFB0447A))
 )
 
-/** A soft band of light that crosses the card every few seconds. */
+/** Rows of four that each take a quarter of the width, so nothing scrolls sideways. */
+@Composable
+private fun <T> FourGrid(items: List<T>, cell: @Composable (Int, T) -> Unit) {
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.chunked(4).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEachIndexed { c, item -> Box(Modifier.weight(1f)) { cell(r * 4 + c, item) } }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** An icon or bank mark over its name; it pops in, and the chosen one lifts and is outlined. */
+@Composable
+private fun PickTile(label: String, on: Boolean, order: Int, tint: Color, onClick: () -> Unit, mark: @Composable () -> Unit) {
+    val pop = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(order * 45L)
+        pop.animateTo(1f, spring(dampingRatio = .5f, stiffness = Spring.StiffnessMediumLow))
+    }
+    val lift by animateFloatAsState(if (on) 1.08f else 1f, spring(dampingRatio = .4f), label = "lift")
+    val back by animateColorAsState(if (on) tint.copy(alpha = .16f) else Color.Transparent, label = "pickBack")
+    val edge by animateColorAsState(if (on) tint else Color.Transparent, label = "pickEdge")
+    Column(
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = pop.value * lift; scaleY = pop.value * lift }
+            .pressable(onClick).clip(RoundedCornerShape(18.dp)).background(back)
+            .border(2.dp, edge, RoundedCornerShape(18.dp)).padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        mark()
+        Text(
+            label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
+            textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A soft band of light that crosses the card once, as the sheet opens. */
 @Composable
 private fun Modifier.sheen(): Modifier {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     val light = Color.White.copy(alpha = if (dark) .08f else .5f)
-    val phase by rememberInfiniteTransition(label = "sheen").animateFloat(
-        -1f, 2f, infiniteRepeatable(tween(4500, easing = FastOutSlowInEasing)), label = "sheenPhase"
-    )
+    val sweep = remember { Animatable(-1f) }
+    LaunchedEffect(Unit) { sweep.animateTo(2f, tween(1600, delayMillis = 400, easing = FastOutSlowInEasing)) }
     return drawWithContent {
         drawContent()
-        val x = phase * size.width
+        val x = sweep.value * size.width
         val band = size.width * .25f
         drawRect(Brush.linearGradient(listOf(Color.Transparent, light, Color.Transparent), Offset(x, 0f), Offset(x + band, band * .5f)))
     }
@@ -170,6 +220,16 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
     val monthsOk = (total in 1..600 && already in 0 until total) || (openEnded && months.isBlank())
     val ready = date != null && (purchase || (name.isNotBlank() && paise > 0 && (!emi || monthsOk)))
 
+    // What is still needed, in the order the form asks for it.
+    val steps = listOfNotNull(
+        (name.isNotBlank() to "Choose a loan or type a name").takeIf { !purchase },
+        ((paise > 0) to "Enter the amount").takeIf { !purchase },
+        (monthsOk to if (total > 0 && already >= total) "Paid months must be below total" else "Choose how many months")
+            .takeIf { emi && !purchase },
+        (date != null) to "Pick the next due date"
+    )
+    val missing = steps.firstOrNull { !it.first }?.second
+
     fun save() {
         val next = date ?: return
         val month = DueMath.monthIndex(next)
@@ -240,6 +300,14 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                         Segment("EMI", emi, Modifier.weight(1f)) { kind = DueKind.EMI }
                         Segment("Subscription", !emi, Modifier.weight(1f)) { kind = DueKind.SUB }
                     }
+                    val progress by animateFloatAsState(
+                        steps.count { it.first }.toFloat() / steps.size,
+                        spring(dampingRatio = .6f, stiffness = Spring.StiffnessLow), label = "progress"
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(8.dp).clip(CircleShape)
+                    )
                 }
 
                 // A live picture of what is being added.
@@ -250,11 +318,20 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             val title = name.ifBlank { if (emi) "Your EMI" else "Your subscription" }
                             AnimatedContent(
-                                targetState = kind to (if (emi) bank.orEmpty() else name),
+                                targetState = kind to (if (emi) "${bank.orEmpty()}/$name" else name),
                                 transitionSpec = { (scaleIn(spring(dampingRatio = .5f), initialScale = .3f) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
                                 label = "mark"
                             ) { (k, _) ->
-                                DueMark(Due("preview", k, title, paise, 0, 0, bank = bank), bank, 56.dp)
+                                Box {
+                                    DueMark(Due("preview", k, title, paise, 0, 0, bank = bank), bank, 56.dp)
+                                    loanTypes.firstOrNull { k == DueKind.EMI && it.name == name }?.let { t ->
+                                        Box(
+                                            Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp).size(26.dp)
+                                                .clip(CircleShape).background(t.color),
+                                            contentAlignment = Alignment.Center
+                                        ) { Icon(t.icon, null, Modifier.size(16.dp), tint = Color.White) }
+                                    }
+                                }
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(title, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -270,6 +347,7 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                                 Column {
                                     Text("$paid of $total paid", fontWeight = FontWeight.ExtraBold)
                                     Text("${rupees(paise * (total - paid))} left, ${total - paid} months", style = MaterialTheme.typography.labelMedium)
+                                    Text("Total ${rupees(paise * total)}", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -282,14 +360,18 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                         val info = categoryInfo("Subscriptions")
                         Row(Modifier.horizontalScroll(rememberScrollState())) {
                             info.subs.filter { it.name != "Others" }.forEachIndexed { i, s ->
-                                SubTile(s, brand = true, selected = name == s.name, order = i, color = Color(info.color)) { name = s.name }
+                                SubTile(s, brand = true, selected = name == s.name, order = i, color = Color(info.color), waving = false) { name = s.name }
                             }
                         }
                     }
                     if (emi && old == null) {
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            loanTypes.forEachIndexed { i, s ->
-                                SubTile(s, brand = false, selected = name == s.name, order = i, color = MaterialTheme.colorScheme.onSurface) { name = s.name }
+                        Text("Loan type", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.labelLarge)
+                        FourGrid(loanTypes) { i, t ->
+                            PickTile(t.name, name == t.name, i, t.color, { name = t.name }) {
+                                Box(
+                                    Modifier.size(46.dp).clip(CircleShape).background(t.color),
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(t.icon, null, Modifier.size(25.dp), tint = Color.White) }
                             }
                         }
                     }
@@ -304,6 +386,14 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
+                    if (emi) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("1000", "2500", "5000", "10000").forEach { n ->
+                            FilterChip(
+                                selected = amount == n, onClick = { amount = n }, shape = CircleShape,
+                                label = { Text("\u20b9" + n, maxLines = 1) }, modifier = Modifier.weight(1f).bouncy()
+                            )
+                        }
+                    }
                 }
 
                 Rise(3) {
@@ -317,6 +407,19 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                         Icon(Icons.Filled.DateRange, null)
                         Spacer(Modifier.width(8.dp))
                         Text(date?.let { "Next due: " + it.format(editorDay) } ?: "Choose next due date")
+                    }
+                }
+
+                Rise(3) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 5, 10).forEach { day ->
+                            // The next time this day of the month comes round.
+                            val next = today.withDayOfMonth(day).let { if (it.isAfter(today)) it else it.plusMonths(1) }
+                            FilterChip(
+                                selected = date == next, onClick = { date = next }, shape = CircleShape,
+                                label = { Text(next.format(quickDay)) }, modifier = Modifier.bouncy()
+                            )
+                        }
                     }
                 }
 
@@ -359,10 +462,17 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                                     }
                                 }
                                 Text("Bank or lender", style = MaterialTheme.typography.labelLarge)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    lenderDomains.keys.forEach { b ->
-                                        FilterChip(selected = bank == b, onClick = { bank = if (bank == b) null else b }, shape = CircleShape, label = { Text(b) }, modifier = Modifier.bouncy())
+                                // The first eight, plus whichever is chosen, until asked for the rest.
+                                var allBanks by remember { mutableStateOf(false) }
+                                val every8 = lenderDomains.keys.toList()
+                                val banks = if (allBanks) every8 else (every8.take(8) + listOfNotNull(bank)).distinct()
+                                FourGrid(banks) { i, b ->
+                                    PickTile(b, bank == b, i % 8, bankColor(b), { bank = if (bank == b) null else b }) {
+                                        DueMark(Due("bank", DueKind.EMI, b, 0, 0, 0, bank = b), b, 46.dp)
                                     }
+                                }
+                                TextButton({ allBanks = !allBanks }, Modifier.fillMaxWidth()) {
+                                    Text(if (allBanks) "Show fewer" else "All banks and lenders")
                                 }
                             }
                         }
@@ -374,7 +484,11 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                     Button(
                         enabled = ready, onClick = { save() },
                         modifier = Modifier.fillMaxWidth().height(56.dp).graphicsLayer { scaleX = grow; scaleY = grow }.bouncy()
-                    ) { Text("Save", fontWeight = FontWeight.ExtraBold) }
+                    ) {
+                        AnimatedContent(missing ?: if (emi) "Save EMI" else "Save subscription", label = "saveText") {
+                            Text(it, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
                     TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                 }
             }

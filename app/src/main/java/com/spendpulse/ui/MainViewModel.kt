@@ -120,6 +120,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Dashboard())
 
+    /** Every category any payment is filed under, in whichever month. */
+    val usedCategories = repo.all.map { l -> l.filter { it.isDebit && !it.excluded }.map { it.category }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val budgets = repo.budgets.map { l -> l.associate { it.category to it.limitPaise } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
