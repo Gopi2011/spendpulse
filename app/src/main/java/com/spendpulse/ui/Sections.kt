@@ -1,5 +1,6 @@
 package com.spendpulse.ui
 
+import com.spendpulse.parser.TxnParser
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spendpulse.data.EmiMath
 import com.spendpulse.data.Txn
-import com.spendpulse.data.TxnParser
 import java.util.Calendar
 
 /** 0 to 1 once, after a delay. */
