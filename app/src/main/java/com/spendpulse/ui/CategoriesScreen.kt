@@ -107,9 +107,9 @@ fun CategoriesScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (String) -> 
             item {
                 Row(Modifier.enter(0), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onBack) { Icon(Icons.Filled.ArrowBack, "Back") }
-                    Text("Categories", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                 }
             }
+            item { CategoryHeader() }
             item {
                 OutlinedTextField(
                     search, { search = it }, Modifier.fillMaxWidth().enter(1), shape = CircleShape, singleLine = true,
@@ -147,12 +147,9 @@ private fun CategoryCard(info: CategoryInfo, subs: List<SubCategory>, payments: 
             .padding(vertical = 14.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(46.dp).pop(0).background(tint, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) { Icon(info.icon, null, tint = Color.White) }
+            OrbitIcon(info.icon, tint)
             Column(Modifier.weight(1f).pressable { onOpen(info.name) }.padding(horizontal = 12.dp)) {
-                Text(info.name, style = MaterialTheme.typography.titleMedium)
+                Text(info.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                 Text(info.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (total > 0) Text(rupees(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)

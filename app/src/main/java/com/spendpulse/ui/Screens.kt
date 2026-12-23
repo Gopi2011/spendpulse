@@ -796,7 +796,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Text("Settings", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
         item { AlertFloorCard(vm) }
-        item { ActionRow("Categories and sub-categories", onClick = onCategories) }
+        item { CategoryHeader(onClick = onCategories) }
         item {
             SettingsGroup("Appearance", "Light, dark or like your phone", Art.PALETTE, Pastel.LILAC, 1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
