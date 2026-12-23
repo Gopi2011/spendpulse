@@ -119,13 +119,23 @@ fun scanUpi(ctx: Context, onResult: (UpiTarget) -> Unit) {
     }
 }
 
+/** Also named in the manifest's <queries>, so Android lets us see them. */
+private val knownUpiApps = listOf(
+    "com.google.android.apps.nbu.paisa.user", "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp"
+)
+
 private data class UpiApp(val pkg: String, val label: String)
 
 /** The installed apps that can take a UPI payment. */
 private fun upiApps(ctx: Context): List<UpiApp> {
     val pm = ctx.packageManager
-    return pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
+    val answering = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
         .map { UpiApp(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
+    // Well-known UPI apps are listed when installed, even if they don't answer the lookup.
+    val known = knownUpiApps.mapNotNull { pkg ->
+        runCatching { UpiApp(pkg, pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()) }.getOrNull()
+    }
+    return (answering + known)
         .distinctBy { it.pkg }
         .sortedBy { it.label }
 }
