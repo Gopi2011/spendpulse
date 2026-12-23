@@ -33,7 +33,7 @@ object PendingLabels {
         return try {
             val o = JSONObject(s)
             if (System.currentTimeMillis() - o.optLong("t") > 86_400_000L) null
-            else Label(o.getString("c"), o.optString("n"))
+            else Label(o.getString("c").replace("Commute", "Travel"), o.optString("n"))
         } catch (_: Throwable) { null }
     }
 }

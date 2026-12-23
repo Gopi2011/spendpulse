@@ -25,6 +25,8 @@ interface PersonDao {
 interface RuleDao {
     @Query("SELECT * FROM category_rules") suspend fun all(): List<CategoryRule>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(r: CategoryRule)
+    @Query("UPDATE category_rules SET category = :to WHERE category = :from")
+    suspend fun renameCategory(from: String, to: String)
 }
 
 @Dao

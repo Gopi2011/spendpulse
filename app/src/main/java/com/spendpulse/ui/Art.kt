@@ -17,16 +17,19 @@ import androidx.compose.ui.unit.dp
 import com.spendpulse.R
 
 /** Small chunky objects, rendered in 3D and shipped as small pictures. */
-enum class Art { WALLET, CUP, BAG, CAR, HOUSE, COINS, FILM, RECEIPT, LOCK, BELL, PALETTE, FOLDER }
+enum class Art { WALLET, CUP, BAG, CAR, HOUSE, COINS, FILM, RECEIPT, LOCK, BELL, PALETTE, FOLDER, BASKET, BILL, MEDKIT }
 
 fun artFor(category: String): Art {
     val c = category.lowercase()
     fun has(vararg k: String) = k.any { c.contains(it) }
     return when {
         has("food", "dining", "coffee", "restaurant") -> Art.CUP
-        has("shop", "grocer", "cloth") -> Art.BAG
+        has("grocer") -> Art.BASKET
+        has("shop", "cloth") -> Art.BAG
+        has("health", "medical") -> Art.MEDKIT
         has("travel", "transport", "fuel", "cab", "trip") -> Art.CAR
-        has("rent", "home", "bill", "utilit") -> Art.HOUSE
+        has("bill", "utilit") -> Art.BILL
+        has("rent", "home") -> Art.HOUSE
         has("entertain", "movie", "music", "fun", "subscri") -> Art.FILM
         has("total", "overall", "saving", "invest", "emi") -> Art.COINS
         else -> Art.RECEIPT
@@ -41,7 +44,7 @@ fun ArtView(art: Art, modifier: Modifier = Modifier, float: Boolean = true, dela
     LaunchedEffect(art) {
         if (float) {
             kotlinx.coroutines.delay(delayMs.toLong())
-            drop.animateTo(1f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessLow))
+            drop.animateTo(1f, spring(dampingRatio = .55f, stiffness = Spring.StiffnessMediumLow))
         }
     }
     val hearts = if (float && art == Art.CUP) {
@@ -68,6 +71,9 @@ fun ArtView(art: Art, modifier: Modifier = Modifier, float: Boolean = true, dela
         Art.BELL -> R.drawable.art_bell
         Art.PALETTE -> R.drawable.art_palette
         Art.FOLDER -> R.drawable.art_folder
+        Art.BASKET -> R.drawable.art_basket
+        Art.BILL -> R.drawable.art_bill
+        Art.MEDKIT -> R.drawable.art_medkit
     }
     Box(modifier.graphicsLayer {
         val b = bob?.value ?: 0f

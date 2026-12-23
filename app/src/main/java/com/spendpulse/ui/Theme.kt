@@ -23,15 +23,15 @@ enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK
 
 /** The saved choice. Read once at start-up and again whenever it is changed in Settings. */
 object ThemePref {
-    var mode by mutableStateOf(ThemeMode.SYSTEM)
+    var mode by mutableStateOf(ThemeMode.LIGHT)
         private set
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("app", Context.MODE_PRIVATE)
 
     fun load(ctx: Context) {
         mode = try {
-            ThemeMode.valueOf(prefs(ctx).getString("theme_mode", null) ?: ThemeMode.SYSTEM.name)
-        } catch (_: Throwable) { ThemeMode.SYSTEM }
+            ThemeMode.valueOf(prefs(ctx).getString("theme_mode", null) ?: ThemeMode.LIGHT.name)
+        } catch (_: Throwable) { ThemeMode.LIGHT }
     }
 
     fun set(ctx: Context, m: ThemeMode) {

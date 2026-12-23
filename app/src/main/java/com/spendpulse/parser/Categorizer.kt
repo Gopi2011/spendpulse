@@ -2,7 +2,7 @@ package com.spendpulse.parser
 
 object Categorizer {
     val categories = listOf(
-        "Food", "Groceries", "Commute", "Travel", "Bills", "Shopping",
+        "Food", "Groceries", "Travel", "Bills", "Shopping",
         "Entertainment", "Health", "Other"
     )
 
@@ -26,13 +26,11 @@ object Categorizer {
             "kirana", "supermarket", "grocery", "groceries", "provision", "vegetable", "fruits",
             "dairy", "milk", "country delight", "milkbasket", "nandini", "aavin", "amul"
         ),
-        "Commute" to listOf(
+        "Travel" to listOf(
             "uber", "ola", "olacabs", "rapido", "namma yatri", "bluesmart", "metro", "bmtc",
             "best bus", "fastag", "toll", "parking", "petrol", "diesel", "fuel", "indian oil",
             "iocl", "hpcl", "bharat petroleum", "bpcl", "shell", "nayara", "cab", "taxi",
-            "auto", "autorickshaw", "auto rickshaw", "rickshaw", "share auto", "bus"
-        ),
-        "Travel" to listOf(
+            "auto", "autorickshaw", "auto rickshaw", "rickshaw", "share auto", "bus",
             "irctc", "makemytrip", "goibibo", "cleartrip", "yatra", "ixigo", "easemytrip",
             "redbus", "abhibus", "ksrtc", "msrtc", "tsrtc", "apsrtc", "indigo", "air india",
             "vistara", "akasa", "spicejet", "airbnb", "oyo", "treebo", "fabhotels",
@@ -97,7 +95,7 @@ object Categorizer {
         Regex("\\b(loan|lent|borrow|repay|settle|owed)\\b") to "Lending",
         Regex("\\b(medical|doctor|medicine|pharmacy|hospital|clinic)\\b") to "Health",
         Regex("\\b(school|fees|tuition|course|books)\\b") to "Education",
-        Regex("\\b(petrol|diesel|fuel|parking|toll)\\b") to "Commute",
+        Regex("\\b(petrol|diesel|fuel|parking|toll)\\b") to "Travel",
         Regex("\\b(party|dinner|lunch|treat|snacks)\\b") to "Food",
         Regex("\\b(repair|service|plumber|electrician)\\b") to "Repairs"
     )

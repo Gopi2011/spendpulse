@@ -14,7 +14,7 @@ class CategorizerTest {
         val expected = mapOf(
             "Zomato" to "Food", "Starbucks" to "Food", "McDonalds" to "Food",
             "DMART BENGALURU" to "Groceries", "BLINKIT" to "Groceries", "Zepto" to "Groceries",
-            "Rapido" to "Commute", "Indian Oil" to "Commute", "Namma Metro" to "Commute",
+            "Rapido" to "Travel", "Indian Oil" to "Travel", "Namma Metro" to "Travel",
             "IRCTC" to "Travel", "MakeMyTrip" to "Travel", "Indigo" to "Travel",
             "Jio Recharge" to "Bills", "CRED" to "Bills", "BESCOM electricity" to "Bills",
             "Flipkart" to "Shopping", "Myntra" to "Shopping",

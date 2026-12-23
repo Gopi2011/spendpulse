@@ -1,5 +1,6 @@
 package com.spendpulse
 
+import com.spendpulse.R
 import android.Manifest
 import android.app.Application
 import android.app.NotificationChannel
@@ -80,6 +81,9 @@ class SpendApp : Application() {
             )
         } catch (_: Throwable) {
         }
+        Thread {
+            try { kotlinx.coroutines.runBlocking { repo.mergeCommuteIntoTravel() } } catch (_: Throwable) {}
+        }.apply { isDaemon = true }.start()
         // Budgets are checked once a day in the background, so an overrun reaches you
         // without having to open the app.
         com.spendpulse.work.BudgetWorker.schedule(this)
@@ -98,9 +102,10 @@ class SpendApp : Application() {
             ) return
             val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val publicView = NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_info_details).setContentTitle("New transaction").build()
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle("New transaction").build()
             val n = NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .setSmallIcon(R.drawable.ic_notification).setColor(0xFF217A57.toInt())
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.resources, R.drawable.art_wallet))
                 .setContentTitle((if (t.isDebit) "Spent " else "Received ") + rupees(t.amountPaise) + (if (t.isDebit) " at " else " from ") + t.merchant)
                 .setContentText(t.category)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicView)
@@ -121,7 +126,8 @@ class SpendApp : Application() {
         val income = if (plan.incomePaise > 0) plan.incomePaise else t.amountPaise
         val setAside = plan.items.sumOf { it.paise }
         val n = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setSmallIcon(R.drawable.ic_notification).setColor(0xFF217A57.toInt())
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.resources, R.drawable.art_wallet))
             .setContentTitle("Payday: " + rupees(t.amountPaise) + " arrived")
             .setContentText("Set aside " + rupees(setAside) + " first. " + rupees((income - setAside).coerceAtLeast(0)) + " is yours to spend this month.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(

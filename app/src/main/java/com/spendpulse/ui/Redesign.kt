@@ -48,7 +48,9 @@ fun pastelFor(category: String): Pastel = when (artFor(category)) {
     Art.CUP -> Pastel.PEACH
     Art.BAG -> Pastel.PINK
     Art.CAR -> Pastel.BLUE
-    Art.HOUSE -> Pastel.GREEN
+    Art.HOUSE, Art.BASKET -> Pastel.GREEN
+    Art.MEDKIT -> Pastel.PINK
+    Art.BILL -> Pastel.YELLOW
     Art.COINS -> Pastel.YELLOW
     else -> Pastel.LILAC
 }
@@ -199,7 +201,7 @@ fun RhythmCard(
     val week = (selected - 1).coerceIn(0, days.size - 1) / 7
     val start = (week * 7).coerceAtMost((days.size - 7).coerceAtLeast(0))
     val shown = days.subList(start, (start + 7).coerceAtMost(days.size))
-    val max = days.maxOf { it.total }.coerceAtLeast(1L).toFloat()
+    val max = shown.maxOf { it.total }.coerceAtLeast(1L).toFloat()
     val strong = MaterialTheme.colorScheme.secondary
     val ink = MaterialTheme.colorScheme.onSurface
     val paper = MaterialTheme.colorScheme.background
@@ -225,11 +227,13 @@ fun RhythmCard(
                         .clickable { onSelect(d.day) }.padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(Modifier.height(96.dp), contentAlignment = Alignment.BottomCenter) {
+                    Text(if (d.total > 0) shortRupees(d.total) else "", fontSize = 9.sp, maxLines = 1,
+                        softWrap = false, color = ink)
+                    Box(Modifier.height(106.dp), contentAlignment = Alignment.BottomCenter) {
                         var go by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { kotlinx.coroutines.delay(index * 90L); go = true }
                         val h by animateFloatAsState(
-                            if (go && d.total > 0) (d.total / max).coerceAtLeast(.14f) else .05f,
+                            if (go && d.total > 0) (d.total / max).coerceAtLeast(.08f) else .05f,
                             spring(dampingRatio = .4f, stiffness = Spring.StiffnessLow), label = "bar"
                         )
                         Box(
@@ -249,9 +253,20 @@ fun RhythmCard(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             RoundKey("\u2039", start > 0) { onSelect((shown.first().day - 1).coerceAtLeast(1)) }
-            Text("${shown.first().day} \u2013 ${shown.last().day}", style = MaterialTheme.typography.labelLarge)
+            Text("${shown.first().day} \u2013 ${shown.last().day} \u00b7 " + rupees(shown.sumOf { it.total }), style = MaterialTheme.typography.labelLarge)
             RoundKey("\u203A", shown.last().day < days.size) { onSelect((shown.last().day + 7).coerceAtMost(days.size)) }
         }
+    }
+}
+
+/** A bar's amount in a few characters: 340, 2.4k, 1.2L. */
+private fun shortRupees(paise: Long): String {
+    val r = paise / 100.0
+    fun one(v: Double) = String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0")
+    return when {
+        r >= 100_000 -> one(r / 100_000) + "L"
+        r >= 1_000 -> one(r / 1_000) + "k"
+        else -> Math.round(r).toString()
     }
 }
 
@@ -273,7 +288,7 @@ fun PocketTile(
 ) {
     PastelCard(pastelFor(category), modifier.height(192.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), onClick) {
         Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        ArtView(artFor(category), Modifier.size(70.dp).align(Alignment.End), delayMs = 200 + order * 220)
+        ArtView(artFor(category), Modifier.size(70.dp).align(Alignment.End), delayMs = order * 40)
         Spacer(Modifier.weight(1f))
         Text(amount, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         Text(foot, style = MaterialTheme.typography.labelMedium, maxLines = 1,
@@ -333,9 +348,9 @@ fun FloatingBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect:
                         slot * selected + if (selected >= items.size / 2) plus else 0.dp,
                         spring(dampingRatio = .65f, stiffness = Spring.StiffnessMediumLow), label = "pill"
                     )
-                    Box(Modifier.offset(x = x).width(slot).height(52.dp).clip(RoundedCornerShape(22.dp)).background(Pastel.GREEN.color))
+                    Box(Modifier.offset(x = x).width(slot).height(58.dp).clip(RoundedCornerShape(22.dp)).background(Pastel.GREEN.color))
                 }
-                Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
                     items.forEachIndexed { i, (label, icon) ->
                         if (i == items.size / 2) Box(Modifier.width(plus), contentAlignment = Alignment.Center) {
                             Box(
@@ -352,7 +367,8 @@ fun FloatingBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect:
                             Icon(icon, label, Modifier.size(22.dp).graphicsLayer {
                                 scaleX = 1f + .2f * jump; scaleY = scaleX; translationY = -2.dp.toPx() * jump
                             }, tint = if (on) c.onSurface else c.onSurfaceVariant)
-                            Text(label, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            Text(label, fontSize = with(LocalDensity.current) { 10.dp.toSp() },
+                                lineHeight = with(LocalDensity.current) { 14.dp.toSp() }, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                 color = if (on) c.onSurface else c.onSurfaceVariant)
                         }
                     }

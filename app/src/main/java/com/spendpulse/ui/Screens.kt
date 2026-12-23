@@ -1,5 +1,6 @@
 package com.spendpulse.ui
 
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -116,7 +117,34 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val sheetTxn by vm.sheetTxn.collectAsStateWithLifecycle()
 
-    if (changingPin) { PinSetupScreen(lock, activity, allowSkip = false) { changingPin = false }; return }
+    if (changingPin) {
+        BackHandler { changingPin = false }
+        PinSetupScreen(lock, activity, allowSkip = false) { changingPin = false }
+        return
+    }
+    // Back walks through the screens you came from. On Home it takes two presses to leave.
+    var visited by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    var shownTab by rememberSaveable { mutableIntStateOf(tab) }
+    LaunchedEffect(tab) {
+        if (tab == shownTab) return@LaunchedEffect
+        // Home is the start, so arriving there forgets the trail.
+        visited = if (tab == 0) emptyList() else (visited - tab - shownTab) + shownTab
+        shownTab = tab
+    }
+    var lastBack by remember { mutableLongStateOf(0L) }
+    BackHandler {
+        val previous = visited.lastOrNull() ?: if (tab != 0) 0 else null
+        if (previous != null) {
+            visited = visited.dropLast(1)
+            shownTab = previous
+            tab = previous
+        } else if (android.os.SystemClock.elapsedRealtime() - lastBack < 2_000) {
+            activity.finish()
+        } else {
+            lastBack = android.os.SystemClock.elapsedRealtime()
+            android.widget.Toast.makeText(activity, "Press back again to exit", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val tabs = listOf(
         "Home" to Icons.Filled.Home, "Insights" to Icons.Filled.DateRange, "Activity" to Icons.AutoMirrored.Filled.List,
@@ -803,25 +831,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
         item {
             SettingsGroup("Your data", "Import, export and permissions", Art.FOLDER, Pastel.PEACH, 3) {
                     var importMsg by remember { mutableStateOf("") }
-                    val pick = rememberLauncherForActivityResult(
-                        ActivityResultContracts.OpenDocument()
-                    ) { uri ->
-                        if (uri == null) return@rememberLauncherForActivityResult
-                        importMsg = "Reading\u2026"
-                        try {
-                            val text = ctx.contentResolver.openInputStream(uri)
-                                ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                            if (text.isBlank()) importMsg = "That file was empty."
-                            else vm.importStatement(text) { importMsg = it }
-                        } catch (e: Throwable) {
-                            importMsg = "Could not open that file."
-                        }
-                    }
-                    ActionRow("Import a bank statement (CSV)") {
-                        importMsg = ""
-                        // Some file pickers label CSV as text/plain or give it no type at all.
-                        pick.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
-                    }
+                    StatementImport(vm) { importMsg = it }
                     Text(
                         "From 1 January 2027 banks stop texting for UPI payments of \u20B9500 and under, " +
                             "so a monthly statement import keeps the small ones in.",
@@ -920,9 +930,25 @@ fun AddCashDialog(
     var who by remember { mutableStateOf(initialMerchant) }
     var err by remember { mutableStateOf(false) }
     // Cash is usually entered after the fact, so the date has to be editable.
-    var at by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val now = remember { System.currentTimeMillis() }
+    var at by remember { mutableLongStateOf(now) }
     var picking by remember { mutableStateOf(false) }
     val dayLabel = remember(at) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) }
+    val yesterday = now - 24L * 60 * 60 * 1000
+    val format = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
+    val isToday = dayLabel == format.format(Date(now))
+    val isYesterday = dayLabel == format.format(Date(yesterday))
+    fun press(key: String) {
+        err = false
+        amt = when {
+            key == "\u232B" -> amt.dropLast(1)
+            key == "." -> if ('.' in amt) amt else amt.ifEmpty { "0" } + "."
+            '.' in amt && amt.substringAfter('.').length >= 2 -> amt
+            amt.length >= 9 -> amt
+            amt == "0" -> key
+            else -> amt + key
+        }
+    }
 
     if (picking) {
         val picker = rememberDatePickerState(initialSelectedDateMillis = at)
@@ -939,29 +965,56 @@ fun AddCashDialog(
         ) { DatePicker(state = picker) }
     }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Add cash expense") },
-        text = {
-            Column(Modifier.enter()) {
-                OutlinedTextField(amt, { amt = it; err = false }, label = { Text("Amount (₹)") }, singleLine = true, isError = err,
-                    supportingText = { if (err) Text("Enter an amount greater than 0") })
-                OutlinedTextField(who, { who = it }, label = { Text("Paid to") }, singleLine = true)
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton({ picking = true }, Modifier.fillMaxWidth()) { Text("Date · " + dayLabel) }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PastelCard(Pastel.GREEN, Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Add cash expense", style = MaterialTheme.typography.titleSmall)
+                        Text("\u20B9" + amt.ifEmpty { "0" }, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        if (err) Text("Enter an amount greater than 0", color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    ArtView(Art.WALLET, Modifier.size(72.dp))
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val a = amt.toDoubleOrNull()
-                if (a != null && a > 0) onSave(a, who, at) else err = true
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            OutlinedTextField(who, { who = it }, Modifier.fillMaxWidth(), label = { Text("Paid to") },
+                singleLine = true, shape = RoundedCornerShape(18.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(isToday, { at = now }, { Text("Today") }, shape = CircleShape)
+                FilterChip(isYesterday, { at = yesterday }, { Text("Yesterday") }, shape = CircleShape)
+                FilterChip(!isToday && !isYesterday, { picking = true },
+                    { Text(if (isToday || isYesterday) "Pick date" else dayLabel) }, shape = CircleShape)
+            }
+            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(".", "0", "\u232B")).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { key ->
+                        Box(
+                            Modifier.weight(1f).height(50.dp).pressable { press(key) }.clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) { Text(key, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    val a = amt.toDoubleOrNull()
+                    if (a != null && a > 0) onSave(a, who, at) else err = true
+                },
+                modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape
+            ) { Text("Save expense", fontWeight = FontWeight.Bold) }
+        }
+    }
 }
 
-/** Midday in the phone's own zone, so a date picked in UTC lands on the same calendar day here. */
 private fun localNoonOffset(): Long {
     val c = Calendar.getInstance()
     return 12L * 60 * 60 * 1000 - c.get(Calendar.ZONE_OFFSET) - c.get(Calendar.DST_OFFSET)
@@ -1318,6 +1371,14 @@ fun SmallPaymentsNotice() {
 fun AlertFloorCard(vm: MainViewModel) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     if (cards.isEmpty()) return
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
+    var hidden by remember { mutableStateOf(prefs.getBoolean("floor_card_hidden", false)) }
+    fun hide(value: Boolean) { hidden = value; prefs.edit().putBoolean("floor_card_hidden", value).apply() }
+    if (hidden) {
+        TextButton({ hide(false) }) { Text("Show bank SMS limits") }
+        return
+    }
     PastelCard(Pastel.YELLOW, Modifier.fillMaxWidth().enter()) {
         ArtView(Art.BELL, Modifier.size(64.dp).align(Alignment.End))
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1340,6 +1401,7 @@ fun AlertFloorCard(vm: MainViewModel) {
                     "or on your statement at the end of the month.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            TextButton({ hide(true) }, Modifier.align(Alignment.End)) { Text("Hide") }
         }
     }
 }

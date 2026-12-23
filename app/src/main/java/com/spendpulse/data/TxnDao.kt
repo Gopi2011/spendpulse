@@ -38,6 +38,9 @@ interface TxnDao {
               AND id NOT IN (SELECT MIN(id) FROM transactions WHERE smsId IS NOT NULL GROUP BY smsId)""")
     suspend fun deleteRepeatedInboxRows(): Int
 
+    @Query("UPDATE transactions SET category = :to WHERE category = :from")
+    suspend fun renameCategory(from: String, to: String)
+
     @Query("UPDATE transactions SET category = :c WHERE LOWER(merchant) = LOWER(:m)")
     suspend fun recategorize(m: String, c: String)
 

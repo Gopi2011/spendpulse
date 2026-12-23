@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 object CategoryStore {
     val builtIn = listOf(
-        "Food", "Groceries", "Commute", "Travel", "Bills", "Shopping",
+        "Food", "Groceries", "Travel", "Bills", "Shopping",
         "Entertainment", "Health", "Other"
     )
 
@@ -26,7 +26,7 @@ object CategoryStore {
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         // A category the user made before it became built in (Travel, from a note) must not
         // now appear twice.
-        _all.value = builtIn + saved.filter { e -> builtIn.none { it.equals(e, true) } }.distinct()
+        _all.value = builtIn + saved.filter { e -> builtIn.none { it.equals(e, true) } && !e.equals("Commute", true) }.distinct()
     }
 
     /** Adds the category if it is genuinely new. Returns the canonical spelling either way. */

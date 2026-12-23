@@ -1,5 +1,6 @@
 package com.spendpulse.work
 
+import com.spendpulse.R
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -87,7 +88,8 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         NotificationManagerCompat.from(ctx).notify(
             id,
             NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .setSmallIcon(R.drawable.ic_notification).setColor(0xFF217A57.toInt())
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.art_wallet))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setAutoCancel(true)

@@ -1,5 +1,6 @@
 package com.spendpulse.data
 
+import kotlinx.coroutines.flow.first
 import com.spendpulse.parser.Categorizer
 import com.spendpulse.parser.ParsedTxn
 import com.spendpulse.parser.StatementRow
@@ -37,6 +38,17 @@ class TxnRepository(
     }
 
     data class ImportResult(val added: Int, val alreadyKnown: Int, val unreadable: Int)
+
+    /** Commute and Travel meant the same thing to people, so what was filed as Commute is now Travel. */
+    suspend fun mergeCommuteIntoTravel() {
+        dao.renameCategory("Commute", "Travel")
+        rules.renameCategory("Commute", "Travel")
+        val budgets = budgetDao.all().first().associateBy { it.category }
+        val commute = budgets["Commute"] ?: return
+        // Both budgets covered different spending, so the merged one is their sum.
+        budgetDao.delete("Commute")
+        budgetDao.upsert(Budget("Travel", commute.limitPaise + (budgets["Travel"]?.limitPaise ?: 0L)))
+    }
 
     private suspend fun ruleMap() = rules.all().associate { it.keyword to it.category }
 

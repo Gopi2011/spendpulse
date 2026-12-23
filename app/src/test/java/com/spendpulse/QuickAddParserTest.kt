@@ -10,11 +10,11 @@ class QuickAddParserTest {
         val a = QuickAddParser.parseVoice("120 auto")!!
         assertEquals(12000L, a.amountPaise)
         assertEquals("Auto", a.merchant)
-        assertEquals("Commute", a.category)
+        assertEquals("Travel", a.category)
 
         val b = QuickAddParser.parseVoice("auto-ku 120")!!
         assertEquals(12000L, b.amountPaise)
-        assertEquals("Commute", b.category)
+        assertEquals("Travel", b.category)
 
         val c = QuickAddParser.parseVoice("spent 250 at dmart")!!
         assertEquals(25000L, c.amountPaise)

@@ -19,6 +19,19 @@ android {
         // here if a friend has an old 32-bit phone that will not install the app.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
+    // Every build must be signed with the same key, or a phone refuses to update the app. The key
+    // is kept in GitHub secrets, never in the repository; without it the throwaway debug key is used.
+    signingConfigs {
+        getByName("debug") {
+            val keystore = System.getenv("SIGNING_KEYSTORE")
+            if (!keystore.isNullOrBlank()) {
+                storeFile = file(keystore)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "spendpulse"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             // Strips every class and resource nothing uses. material-icons-extended ships
@@ -67,6 +80,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.compose.material:material-icons-extended")
+    // Reads the text of bank statement PDFs on the phone, including password-protected ones.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")

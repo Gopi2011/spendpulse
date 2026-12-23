@@ -61,7 +61,7 @@ object EmiPlan {
             val o = arr.getJSONObject(i)
             Emi(
                 o.getString("id"), o.getString("label"), o.getLong("monthly"), o.getInt("months"),
-                o.getString("category"), o.getInt("sy"), o.getInt("sm"), o.optLong("oid", 0),
+                o.getString("category").replace("Commute", "Travel"), o.getInt("sy"), o.getInt("sm"), o.optLong("oid", 0),
                 o.optString("mk").takeIf { it.isNotEmpty() }, o.optLong("at")
             )
         }

@@ -147,103 +147,89 @@ fun PaydayPlanCard(d: Dashboard) {
     if (editing) PlanEditor(plan, d.income) { editing = false }
     val s = planSummary(d, plan)
 
-    Card(Modifier.fillMaxWidth().enter()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Payday plan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                TextButton({ editing = true }) { Text(if (plan.items.isEmpty()) "Make my plan" else "Edit") }
+    PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().enter()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MY PLAN", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                if (plan.items.isNotEmpty() && s != null) {
+                    Text(rupees(rolling(kotlin.math.abs(s.leftToSpend))), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (s.leftToSpend < 0) "over your plan" else "left to spend", style = MaterialTheme.typography.bodySmall)
+                } else Text("Pay yourself first", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             }
-            if (plan.items.isEmpty() || s == null) {
-                Text(
-                    if (plan.items.isEmpty())
-                        "When salary comes, set aside rent, money home and savings first. What is left is yours to spend, and safe-a-day uses it."
-                    else "No income this month yet. Add your monthly income in Edit, or wait for the salary SMS.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                return@Column
-            }
-            val over = s.leftToSpend < 0
+            ArtView(Art.COINS, Modifier.size(84.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        if (plan.items.isEmpty() || s == null) {
             Text(
-                "${rupees(s.income)} in" + (if (plan.incomePaise > 0) "" else " this month") + ", split like this:",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 10.dp)
+                if (plan.items.isEmpty())
+                    "When salary comes, set aside rent, money home and savings first. What is left is yours to spend."
+                else "No income this month yet. Add your monthly income in Edit, or wait for the salary SMS.",
+                style = MaterialTheme.typography.bodyMedium
             )
-            // One bar for where the salary goes: set aside, spent elsewhere, and what is left.
+        } else {
+            val over = s.leftToSpend < 0
+            val ink = MaterialTheme.colorScheme.onSurface
+            val paper = MaterialTheme.colorScheme.background
             val inc = s.income.coerceAtLeast(1)
             val asideF = (s.setAside.toFloat() / inc).coerceIn(0f, 1f)
             val outF = (s.outside.toFloat() / inc).coerceIn(0f, 1f - asideF)
             val leftF = (1f - asideF - outF).coerceAtLeast(0f)
-            val muted = MaterialTheme.colorScheme.onSurfaceVariant
-            Row(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                if (asideF > 0.001f) Box(Modifier.weight(asideF).fillMaxHeight().background(Iris))
-                if (outF > 0.001f) Box(Modifier.weight(outF).fillMaxHeight().background(muted))
-                if (leftF > 0.001f) Box(Modifier.weight(leftF).fillMaxHeight().background(if (over) Coral else Mint))
+            Row(Modifier.fillMaxWidth().height(18.dp).clip(CircleShape).background(paper.copy(alpha = .7f))) {
+                if (asideF > 0.001f) Box(Modifier.weight(asideF).fillMaxHeight().background(ink))
+                if (outF > 0.001f) Box(Modifier.weight(outF).fillMaxHeight().background(Coral))
+                if (leftF > 0.001f) Box(Modifier.weight(leftF).fillMaxHeight())
             }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(14.dp)) {
-                PlanKey(Iris, "Set aside ${rupees(s.setAside)}")
-                PlanKey(muted, "Spent ${rupees(s.outside)}")
-                if (over) PlanKey(Coral, "Over ${rupees(-s.leftToSpend)}") else PlanKey(Mint, "Left ${rupees(s.leftToSpend)}")
-            }
-            HorizontalDivider(Modifier.padding(top = 14.dp), color = MaterialTheme.colorScheme.outline)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                Arrangement.SpaceBetween, Alignment.Bottom
-            ) {
-                Text(if (over) "Over by" else "Left to spend", fontWeight = FontWeight.SemiBold)
-                Text(rupees(kotlin.math.abs(s.leftToSpend)), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = if (over) Coral else Mint)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                PlanStat("Income", rupees(s.income), Modifier.weight(1f))
+                PlanStat("Set aside", rupees(s.setAside), Modifier.weight(1f))
+                PlanStat("Spent", rupees(s.outside), Modifier.weight(1f))
             }
             if (d.isCurrentMonth && !over) Text(
-                "that\u2019s ${rupees(s.leftToSpend / d.daysLeft.coerceAtLeast(1))} a day for the next ${d.daysLeft} " +
+                "${rupees(s.leftToSpend / d.daysLeft.coerceAtLeast(1))} a day for the next ${d.daysLeft} " +
                     (if (d.daysLeft == 1) "day" else "days"),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "SET ASIDE FIRST", fontSize = 12.sp, letterSpacing = 0.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 2.dp)
+                style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp)
             )
             plan.items.forEach { item ->
                 val paid = s.paidPerItem[item.name] ?: 0L
                 val done = paid >= item.paise
-                val linked = plan.links.values.contains(item.name)
-                Column(Modifier.padding(vertical = 6.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(18.dp))
+                        .background(paper.copy(alpha = .7f)).padding(12.dp)
+                ) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text(
-                            (if (done) "\u2713 " else "") + item.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (done) Mint else MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            if (done) "Done" else "${rupees(paid)} of ${rupees(item.paise)}",
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                            color = if (done) Mint else MaterialTheme.colorScheme.onSurface
-                        )
+                        Text((if (done) "\u2713 " else "") + item.name, fontWeight = FontWeight.Bold)
+                        Text(if (done) "Done" else "${rupees(paid)} of ${rupees(item.paise)}", style = MaterialTheme.typography.bodySmall)
                     }
-                    LinearProgressIndicator(
-                        progress = { (paid.toFloat() / item.paise.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp), color = Mint,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    if (!linked) Text(
+                    Spacer(Modifier.height(6.dp))
+                    FillBar(paid.toFloat() / item.paise.coerceAtLeast(1), ink)
+                    if (!plan.links.values.contains(item.name)) Text(
                         "Open the payment that pays this and pick \u201c${item.name}\u201d under Part of my plan.",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
+                        style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp)
                     )
                 }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button({ editing = true }, Modifier.fillMaxWidth().height(50.dp), shape = CircleShape) {
+            Text(if (plan.items.isEmpty()) "Make my plan" else "Edit my plan", fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun RowScope.PlanKey(dot: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(dot))
-        Text(label, Modifier.padding(start = 6.dp), fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+private fun PlanStat(label: String, value: String, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = .7f)).padding(10.dp)
+    ) {
+        Text(label, fontSize = 10.sp, maxLines = 1)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 
 
+
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun PlanEditor(plan: Plan, detectedIncome: Long, onClose: () -> Unit) {
     var income by remember { mutableStateOf(if (plan.incomePaise > 0) (plan.incomePaise / 100).toString() else "") }
     val rows = remember { mutableStateListOf<Pair<String, String>>().apply {
@@ -251,13 +237,26 @@ private fun PlanEditor(plan: Plan, detectedIncome: Long, onClose: () -> Unit) {
     } }
     val presets = listOf("Rent", "Send home", "Savings / SIP", "EMI", "School fees", "Insurance")
 
-    AlertDialog(
+    val typedIncome = (income.toLongOrNull() ?: 0L) * 100
+    val base = if (typedIncome > 0) typedIncome else detectedIncome
+    val aside = rows.sumOf { (it.second.toLongOrNull() ?: 0L) * 100 }
+    ModalBottomSheet(
         onDismissRequest = onClose,
-        title = { Text("Payday plan") },
-        text = {
-            Column(Modifier.enter().heightIn(max = 460.dp).verticalScrollSafe()) {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScrollSafe().padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
+            PastelCard(Pastel.GREEN, Modifier.fillMaxWidth()) {
+                Text("My plan", style = MaterialTheme.typography.titleSmall)
+                Text(if (base > 0) rupees(kotlin.math.abs(base - aside)) else rupees(aside), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    when { base <= 0 -> "set aside"; aside > base -> "more than your income"; else -> "left after setting aside" },
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
-                    income, { income = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(),
+                    income, { income = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                     label = { Text("Monthly income (\u20b9)") }, singleLine = true,
                     placeholder = { Text(if (detectedIncome > 0) "Leave empty to use ${rupees(detectedIncome)} received" else "e.g. 65000") }
                 )
@@ -278,9 +277,7 @@ private fun PlanEditor(plan: Plan, detectedIncome: Long, onClose: () -> Unit) {
                     }
                 }
                 AssistChip(onClick = { rows.add("" to "") }, label = { Text("+ Other", fontSize = 12.sp) }, shape = CircleShape)
-            }
-        },
-        confirmButton = {
+            Spacer(Modifier.height(12.dp))
             Button({
                 val items = rows.mapNotNull { (n, a) ->
                     val amount = a.toLongOrNull() ?: return@mapNotNull null
@@ -288,10 +285,9 @@ private fun PlanEditor(plan: Plan, detectedIncome: Long, onClose: () -> Unit) {
                 }.distinctBy { it.name.lowercase() }
                 MoneyPlan.save(plan.copy(incomePaise = (income.toLongOrNull() ?: 0L) * 100, items = items))
                 onClose()
-            }, shape = CircleShape) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClose) { Text("Cancel") } }
-    )
+            }, Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) { Text("Save my plan", fontWeight = FontWeight.Bold) }
+        }
+    }
 }
 
 /** Scroll for the plan editor when the keyboard is up; Column has no scroll by default. */

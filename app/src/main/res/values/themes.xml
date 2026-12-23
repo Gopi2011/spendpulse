@@ -1,8 +1,7 @@
 <resources>
     <!--
-      The window behind the app must match what the app draws first, or every launch starts
-      with a flash of the wrong colour: paper by day, ink at night (values-night/themes.xml).
-      The app then sets the window itself once it knows the person's choice (see SpendTheme).
+      The window behind the app is paper, matching the default light look, so launch does not
+      flash dark.       The app then sets the window itself once it knows the person's choice (see SpendTheme).
       The parent stays the dark platform theme on purpose: androidx.biometric cannot inflate
       its pre-API-29 dialog against the platform light theme.
     -->

@@ -2,3 +2,5 @@
 # for diagnosis; with names kept, that stack trace still reads as the real code.
 -dontobfuscate
 -keepattributes SourceFile,LineNumberTable
+# Optional image codec pdfbox can use; statements are read for their text only.
+-dontwarn com.gemalto.jp2.**

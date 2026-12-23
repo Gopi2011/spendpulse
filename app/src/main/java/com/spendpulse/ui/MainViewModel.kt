@@ -1,5 +1,11 @@
 package com.spendpulse.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -320,15 +326,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * A bank statement the user picked. Parsing and reconciliation both happen here so the
-     * screen only has to hand over the text and show the sentence that comes back.
+     * Reads a picked statement, CSV or PDF, without adding anything, so the person can look first.
+     * [needPassword] is true when a PDF is locked and the password was missing or wrong.
      */
-    fun importStatement(csv: String, onDone: (String) -> Unit) = viewModelScope.launch {
-        val rows = com.spendpulse.parser.StatementCsv.parse(csv)
-        if (rows.isEmpty()) {
-            onDone("Could not read that file. Export it as CSV from your bank, with its column headings.")
-            return@launch
-        }
+    fun readStatement(uri: android.net.Uri, password: String, onDone: (StatementPreview) -> Unit) = viewModelScope.launch {
+        val app = getApplication<android.app.Application>()
+        onDone(withContext(Dispatchers.IO) {
+            try {
+                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                if (bytes.size > 4 && String(bytes, 0, 4) == "%PDF") {
+                    PDFBoxResourceLoader.init(app)
+                    val text = PDDocument.load(bytes, password).use { doc ->
+                        PDFTextStripper().apply { sortByPosition = true }.getText(doc)
+                    }
+                    val found = com.spendpulse.parser.StatementPdf.parse(text)
+                    StatementPreview(found.rows, found.unsure, pdf = true)
+                } else {
+                    StatementPreview(com.spendpulse.parser.StatementCsv.parse(String(bytes)), pdf = false)
+                }
+            } catch (_: InvalidPasswordException) {
+                StatementPreview(needPassword = true, pdf = true)
+            } catch (_: Throwable) {
+                StatementPreview(failed = true)
+            }
+        })
+    }
+
+    fun importStatement(rows: List<com.spendpulse.parser.StatementRow>, onDone: (String) -> Unit) = viewModelScope.launch {
         val r = repo.importStatement(rows)
         onDone(
             buildString {
@@ -347,3 +371,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 }
+
+data class StatementPreview(
+    val rows: List<com.spendpulse.parser.StatementRow> = emptyList(),
+    val unsure: Int = 0,
+    val pdf: Boolean = false,
+    val needPassword: Boolean = false,
+    val failed: Boolean = false
+)
