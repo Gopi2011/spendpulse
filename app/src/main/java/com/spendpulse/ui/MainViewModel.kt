@@ -298,8 +298,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun prevMonth() { offset.value -= 1 }
     fun nextMonth() { if (offset.value < 0) offset.value += 1 }
 
-    fun addCash(rupees: Double, merchant: String, whenMillis: Long) =
-        viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant, whenMillis) }
+    fun addCash(rupees: Double, merchant: String, whenMillis: Long, category: String? = null, subCategory: String? = null) =
+        viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant, whenMillis, category, subCategory) }
 
     /** EMIs the user is running, for the Home card. */
     val emis = com.spendpulse.data.EmiPlan.all

@@ -80,12 +80,7 @@ fun SubTile(sub: SubCategory, brand: Boolean, selected: Boolean, order: Int = 0,
             contentAlignment = Alignment.Center
         ) {
             if (domain == null) fallback()
-            else coil.compose.SubcomposeAsyncImage(
-                model = "https://icons.duckduckgo.com/ip3/$domain.ico",
-                contentDescription = null,
-                modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)),
-                loading = { fallback() }, error = { fallback() }
-            )
+            else SiteIcon(domain, null, Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)), fallback)
         }
         Text(
             sub.name, style = MaterialTheme.typography.labelSmall, maxLines = 1,

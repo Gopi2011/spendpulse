@@ -1,7 +1,11 @@
 package com.spendpulse.ui
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -31,11 +35,30 @@ private val merchantDomains = mapOf(
 )
 
 /** The icon for a merchant we recognise, or null, which leaves the coloured initial in place. */
-fun merchantIconUrl(merchant: String): String? {
+fun merchantDomain(merchant: String): String? {
     if (!MerchantIcons.enabled) return null
     val key = merchant.lowercase()
-    val domain = merchantDomains.entries.firstOrNull { key.contains(it.key) }?.value ?: return null
-    return "https://icons.duckduckgo.com/ip3/$domain.ico"
+    return merchantDomains.entries.firstOrNull { key.contains(it.key) }?.value
+}
+
+/**
+ * A site's own icon. Google's icon service is asked first (it answers with a PNG), DuckDuckGo's
+ * if that fails; [fallback] shows while loading and when neither has it.
+ */
+@Composable
+fun SiteIcon(domain: String, description: String?, modifier: Modifier, fallback: @Composable () -> Unit) {
+    var backup by remember(domain) { mutableStateOf(false) }
+    coil.compose.SubcomposeAsyncImage(
+        model = if (backup) "https://icons.duckduckgo.com/ip3/$domain.ico"
+            else "https://www.google.com/s2/favicons?domain=$domain&sz=128",
+        contentDescription = description,
+        modifier = modifier,
+        loading = { fallback() },
+        error = {
+            fallback()
+            if (!backup) LaunchedEffect(domain) { backup = true }
+        }
+    )
 }
 
 /**

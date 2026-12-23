@@ -182,13 +182,17 @@ class TxnRepository(
         }
     }
 
-    suspend fun addCash(amountPaise: Long, merchant: String, whenMillis: Long = System.currentTimeMillis()) {
+    suspend fun addCash(
+        amountPaise: Long, merchant: String, whenMillis: Long = System.currentTimeMillis(),
+        category: String? = null, subCategory: String? = null
+    ) {
         val m = merchant.ifBlank { "Cash" }
         dao.insert(
             Txn(
                 amountPaise = amountPaise, isDebit = true, merchant = m,
                 timestamp = whenMillis,
-                category = Categorizer.categorize(m, ruleMap()), source = Source.MANUAL
+                category = category ?: Categorizer.categorize(m, ruleMap()), subCategory = subCategory,
+                source = Source.MANUAL
             )
         )
     }

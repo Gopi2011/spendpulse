@@ -192,7 +192,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
             }
         }
     }
-    if (showAdd) AddCashDialog({ showAdd = false }, { a, w, at -> vm.addCash(a, w, at); showAdd = false })
+    if (showAdd) AddCashDialog({ showAdd = false }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); showAdd = false })
     sheetTxn?.let { t ->
         TxnSheet(t, vm, onDismiss = { vm.selected.value = null }) { tab = 2 }
     }
@@ -234,7 +234,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
         item { Spacer(Modifier.height(72.dp)) }
     }
     prefill?.let { (amt, who) ->
-        AddCashDialog({ prefill = null }, { a, w, at -> vm.addCash(a, w, at); prefill = null }, amt, who)
+        AddCashDialog({ prefill = null }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); prefill = null }, amt, who)
     }
     payTarget?.let { t -> ScanPayDialog(t) { payTarget = null } }
     }
@@ -288,7 +288,7 @@ fun TxnLine(
                 Modifier.size(46.dp).background(pastelFor(t.category).color, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (merchantIconUrl(t.merchant) != null) MerchantMark(t.merchant)
+                if (merchantDomain(t.merchant) != null) MerchantMark(t.merchant)
                 else ArtView(artFor(t.category), Modifier.size(34.dp), float = false)
             }
             Column(Modifier.weight(1f)) {
@@ -969,12 +969,16 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun AddCashDialog(
-    onDismiss: () -> Unit, onSave: (Double, String, Long) -> Unit,
+    onDismiss: () -> Unit, onSave: (Double, String, Long, String?, String?) -> Unit,
     initialAmount: String = "", initialMerchant: String = ""
 ) {
     var amt by remember { mutableStateOf(initialAmount) }
     var who by remember { mutableStateOf(initialMerchant) }
     var err by remember { mutableStateOf(false) }
+    // Null means "Auto": the category is worked out from who was paid.
+    var category by remember { mutableStateOf<String?>(null) }
+    var subCategory by remember { mutableStateOf<String?>(null) }
+    val cats by CategoryStore.all.collectAsState()
     // Cash is usually entered after the fact, so the date has to be editable.
     val now = remember { System.currentTimeMillis() }
     var at by remember { mutableLongStateOf(now) }
@@ -1039,6 +1043,23 @@ fun AddCashDialog(
                 FilterChip(!isToday && !isYesterday, { picking = true },
                     { Text(if (isToday || isYesterday) "Pick date" else dayLabel) }, shape = CircleShape)
             }
+            Text("Category", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(category == null, { category = null; subCategory = null }, { Text("Auto") }, shape = CircleShape)
+                cats.forEach { c ->
+                    FilterChip(category == c, { category = c; subCategory = null }, { Text(c) }, shape = CircleShape)
+                }
+            }
+            category?.let { picked ->
+                val info = categoryInfo(picked)
+                if (info.subs.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    info.subs.forEach { s ->
+                        SubTile(s, info.name == "Subscriptions", selected = s.name == subCategory, color = Color(info.color)) {
+                            subCategory = if (s.name == subCategory) null else s.name
+                        }
+                    }
+                }
+            }
             listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(".", "0", "\u232B")).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { key ->
@@ -1053,7 +1074,7 @@ fun AddCashDialog(
             Button(
                 onClick = {
                     val a = amt.toDoubleOrNull()
-                    if (a != null && a > 0) onSave(a, who, at) else err = true
+                    if (a != null && a > 0) onSave(a, who, at, category, subCategory) else err = true
                 },
                 modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape
             ) { Text("Save expense", fontWeight = FontWeight.Bold) }
@@ -1351,7 +1372,7 @@ private fun ContactlessMark(tint: Color) {
 @Composable
 fun MerchantMark(merchant: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val mark = merchantColor(merchant)
-    val url = merchantIconUrl(merchant)
+    val domain = merchantDomain(merchant)
     val letter: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(merchant.take(1).uppercase(), fontWeight = FontWeight.Bold, color = mark)
@@ -1361,14 +1382,8 @@ fun MerchantMark(merchant: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
         Modifier.size(size).background(mark.copy(alpha = .18f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center
     ) {
-        if (url == null) letter()
-        else coil.compose.SubcomposeAsyncImage(
-            model = url,
-            contentDescription = merchant,
-            modifier = Modifier.size(size * 0.6f).clip(RoundedCornerShape(7.dp)),
-            loading = { letter() },
-            error = { letter() }
-        )
+        if (domain == null) letter()
+        else SiteIcon(domain, merchant, Modifier.size(size * 0.6f).clip(RoundedCornerShape(7.dp)), letter)
     }
 }
 

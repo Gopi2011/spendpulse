@@ -4,6 +4,7 @@ package com.spendpulse.ui
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -64,10 +65,10 @@ private val monthName = DateTimeFormatter.ofPattern("MMMM")
 @Composable
 private fun DueMark(due: Due, bank: String?, size: Dp = 42.dp) {
     val brand = brandDomains.entries.firstOrNull { due.name.contains(it.key, ignoreCase = true) }?.value
-    val url = when {
+    val domain = when {
         !MerchantIcons.enabled -> null
-        due.kind == DueKind.SUB -> brand?.let { "https://icons.duckduckgo.com/ip3/$it.ico" } ?: merchantIconUrl(due.name)
-        else -> lenderDomains[bank]?.let { "https://icons.duckduckgo.com/ip3/$it.ico" }
+        due.kind == DueKind.SUB -> brand ?: merchantDomain(due.name)
+        else -> lenderDomains[bank]
     }
     val label = if (due.kind == DueKind.EMI && bank != null) bank.substringBefore(' ').take(5).uppercase()
         else due.name.take(1).uppercase()
@@ -78,14 +79,8 @@ private fun DueMark(due: Due, bank: String?, size: Dp = 42.dp) {
         }
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-        if (url == null) badge()
-        else coil.compose.SubcomposeAsyncImage(
-            model = url,
-            contentDescription = bank ?: due.name,
-            modifier = Modifier.fillMaxSize(),
-            loading = { badge() },
-            error = { badge() }
-        )
+        if (domain == null) badge()
+        else SiteIcon(domain, bank ?: due.name, Modifier.fillMaxSize(), badge)
     }
 }
 
@@ -474,9 +469,13 @@ private fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKind
                 }
                 if (!purchase) {
                     OutlinedTextField(name, { name = it }, label = { Text(if (kind == DueKind.EMI) "Name, e.g. Bike loan" else "Name, e.g. Netflix") }, singleLine = true)
-                    if (kind == DueKind.SUB && old == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Netflix", "Spotify", "JioHotstar", "Prime Video", "YouTube", "Google One").forEach { n ->
-                            FilterChip(selected = name == n, onClick = { name = n }, label = { Text(n) })
+                    // The same services, with the same icons, as the Subscriptions category.
+                    if (kind == DueKind.SUB && old == null) {
+                        val info = categoryInfo("Subscriptions")
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            info.subs.filter { it.name != "Others" }.forEach { s ->
+                                SubTile(s, brand = true, selected = name == s.name, color = Color(info.color)) { name = s.name }
+                            }
                         }
                     }
                     OutlinedTextField(
