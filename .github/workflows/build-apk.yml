@@ -40,15 +40,20 @@ jobs:
             echo "::warning::No signing key secret, so this build cannot update an installed app."
           fi
 
-      - name: Build debug APK
+      # The release build strips unused code, which makes the file several times smaller.
+      - name: Build APK
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          # Kept under the old file name so existing download links keep working.
+          mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk dist/app-debug.apk
+          ls -l dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: spendpulse-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: spendpulse-apk
+          path: dist/app-debug.apk
           if-no-files-found: error
 
       - name: Publish release
@@ -56,7 +61,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: SpendPulse build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: dist/app-debug.apk
           # Only main becomes the download link; a build from any other branch is a test build.
           prerelease: ${{ github.ref != 'refs/heads/main' }}
           make_latest: ${{ github.ref == 'refs/heads/main' }}

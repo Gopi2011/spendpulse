@@ -320,6 +320,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun export(onReady: (String) -> Unit) = viewModelScope.launch { onReady(repo.exportCsv()) }
 
+    /** Writes the PDF report to the place the person picked: the month on screen, or everything. */
+    fun exportPdf(uri: android.net.Uri, monthOnly: Boolean, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+        val app = getApplication<android.app.Application>()
+        val (start, end) = monthRange(offset.value)
+        onDone(withContext(Dispatchers.IO) {
+            try {
+                val all = repo.allPayments()
+                val rows = if (monthOnly) all.filter { it.timestamp in start until end } else all
+                val period = if (monthOnly) SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(start))
+                    else "All payments"
+                app.contentResolver.openOutputStream(uri, "wt")?.use {
+                    com.spendpulse.data.PdfReport.write(it, rows, period)
+                    true
+                } ?: false
+            } catch (_: Exception) { false }
+        })
+    }
+
     /** A year of inbox, re-read. Null means SMS permission is missing. */
     fun rebuildFromInbox(onDone: (SmsImporter.Rebuild?) -> Unit) = viewModelScope.launch {
         onDone(SmsImporter.rebuild(getApplication(), repo, System.currentTimeMillis() - 365L * 86_400_000L))

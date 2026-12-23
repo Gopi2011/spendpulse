@@ -49,7 +49,9 @@ android {
         // by default, and that makes the file much bigger (the text reader's libraries are large).
         // Compressed, the file is smaller; the phone unpacks them at install.
         jniLibs { useLegacyPackaging = true }
-        resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin")
+        resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin",
+            // Post-quantum tables that come along with the PDF reader and are never used.
+            "org/bouncycastle/pqc/**")
     }
     buildFeatures { compose = true }
     compileOptions {

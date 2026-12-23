@@ -4,3 +4,7 @@
 -keepattributes SourceFile,LineNumberTable
 # Optional image codec pdfbox can use; statements are read for their text only.
 -dontwarn com.gemalto.jp2.**
+# The PDF reader looks some of its classes up by name, so keep it whole.
+-keep class com.tom_roush.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn javax.naming.**

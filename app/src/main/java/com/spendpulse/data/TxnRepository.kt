@@ -368,6 +368,8 @@ class TxnRepository(
     suspend fun setBudget(category: String, paise: Long) = budgetDao.upsert(Budget(category, paise))
     suspend fun clearBudget(category: String) = budgetDao.delete(category)
 
+    suspend fun allPayments(): List<Txn> = dao.allOnce()
+
     suspend fun exportCsv(): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""

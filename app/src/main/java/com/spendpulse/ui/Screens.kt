@@ -845,6 +845,25 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                         modifier = Modifier.padding(top = 6.dp)
                     )
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline)
+                    var pdfMonthOnly by rememberSaveable { mutableStateOf(true) }
+                    var pdfMsg by remember { mutableStateOf("") }
+                    val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+                        if (uri != null) vm.exportPdf(uri, pdfMonthOnly) { ok ->
+                            pdfMsg = if (ok) "PDF saved." else "Could not save the PDF. Please try again."
+                        }
+                    }
+                    ActionRow("Export this month (PDF)") {
+                        pdfMonthOnly = true
+                        savePdf.launch("SpendPulse month.pdf")
+                    }
+                    ActionRow("Export all payments (PDF)") {
+                        pdfMonthOnly = false
+                        savePdf.launch("SpendPulse all payments.pdf")
+                    }
+                    if (pdfMsg.isNotBlank()) Text(
+                        pdfMsg, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp)
+                    )
                     ActionRow("Export transactions (CSV)") {
                         vm.export { shareCsv(ctx, it) }
                     }
