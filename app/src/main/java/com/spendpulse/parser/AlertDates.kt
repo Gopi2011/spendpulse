@@ -14,3 +14,16 @@ object AlertDates {
         try { LocalDate.of(year, month, d.toInt()) } catch (_: Exception) { null }
     }
 }
+
+/** Wording shared by the EMI and subscription readers. */
+object AlertWords {
+    private val futureRx = Regex("""(?i)\b(will|shall|to)\s+be\s+(auto[-\s]?)?(debited|deducted|charged)""")
+    private val settledRx = Regex("""(?i)\b(debited|deducted|charged|recovered)\b""")
+    private val footerRx = Regex("""(?i)\b(to\s+avoid\b[^.]*|t\s*&\s*cs?\s*apply)""")
+
+    /** The money has already left, even if the message also names the next date. */
+    fun settled(text: String) = settledRx.containsMatchIn(futureRx.replace(text, " "))
+
+    /** Drops warnings such as "to avoid bounce charges", which say nothing about this payment. */
+    fun withoutFooter(text: String) = footerRx.replace(text, " ")
+}

@@ -33,7 +33,7 @@ object SubAlertParser {
     private fun has(text: String, word: String) = Regex("(?i)\\b" + Regex.escape(word) + "\\b").containsMatchIn(text)
 
     fun parse(text: String, sender: String?): SubAlert? {
-        if (skipRx.containsMatchIn(text)) return null
+        if (skipRx.containsMatchIn(AlertWords.withoutFooter(text))) return null
         val amount = amountRx.find(text)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull() ?: return null
         val paise = amount.multiply(100.toBigDecimal()).toLong()
         if (paise <= 0) return null
@@ -46,7 +46,7 @@ object SubAlertParser {
 
         val service = services.entries.firstOrNull { has(text, it.key) }?.value
         if (service != null && autopayRx.containsMatchIn(text)) {
-            val upcoming = comingRx.containsMatchIn(text)
+            val upcoming = comingRx.containsMatchIn(text) && !AlertWords.settled(text)
             if (!upcoming && !doneRx.containsMatchIn(text)) return null
             return SubAlert(service, paise, due, upcoming, every, true)
         }

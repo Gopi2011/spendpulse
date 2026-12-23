@@ -27,8 +27,8 @@ object EmiAlertParser {
     }
 
     fun parse(text: String, sender: String?): EmiAlert? {
-        if (!emiRx.containsMatchIn(text) || notRunningRx.containsMatchIn(text)) return null
-        val upcoming = upcomingRx.containsMatchIn(text)
+        if (!emiRx.containsMatchIn(text) || notRunningRx.containsMatchIn(AlertWords.withoutFooter(text))) return null
+        val upcoming = upcomingRx.containsMatchIn(text) && !AlertWords.settled(text)
         if (!upcoming && !debitedRx.containsMatchIn(text)) return null
         val amount = amountRx.find(text)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull() ?: return null
         val paise = amount.multiply(100.toBigDecimal()).toLong()

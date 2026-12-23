@@ -31,4 +31,14 @@ class EmiAlertParserTest {
         assertNull(EmiAlertParser.parse("EMI of Rs 4,500 bounced. Pay now.", "VM-HDFCBK"))
         assertNull(EmiAlertParser.parse("Rs 500 debited from a/c XX1111 to Swiggy.", "VM-HDFCBK"))
     }
+
+    @Test fun debitNamingNextDateIsStillAPayment() {
+        val a = EmiAlertParser.parse("Rs 4,500 debited from a/c XX9911 towards EMI. Next EMI due on 05-01-27.", "VM-HDFCBK")!!
+        assertFalse(a.upcoming)
+    }
+
+    @Test fun warningFooterIsNotABounce() {
+        assertNotNull(EmiAlertParser.parse("EMI of Rs 4,500 is due on 05-01-27. Keep balance to avoid bounce charges.", "VM-HDFCBK"))
+        assertNotNull(EmiAlertParser.parse("EMI of Rs 3,200 is due on 07-01-27. T&C apply.", "VM-ICICIB"))
+    }
 }
