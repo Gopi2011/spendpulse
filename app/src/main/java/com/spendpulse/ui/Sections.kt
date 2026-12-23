@@ -145,11 +145,7 @@ fun RecentCard(items: List<Txn>, subs: List<String>, onOpen: (Long) -> Unit, onS
         }
         if (items.isEmpty()) Text("Nothing here yet", style = MaterialTheme.typography.bodyMedium)
         items.forEachIndexed { i, t -> key(t.id) {
-            val inPlace = grow(i * 110)
-            Box(Modifier.graphicsLayer {
-                translationX = (1f - inPlace) * size.width
-                alpha = inPlace
-            }) {
+            Box(Modifier.enter(i)) {
                 TxnLine(t, showDivider = i > 0, recurring = subs.contains(t.merchant), onClick = { onOpen(t.id) })
             }
         } }

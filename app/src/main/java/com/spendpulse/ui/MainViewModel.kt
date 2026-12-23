@@ -304,6 +304,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** EMIs the user is running, for the Home card. */
     val emis = com.spendpulse.data.EmiPlan.all
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** EMIs and subscriptions with their status today. */
+    val dues = combine(repo.all, com.spendpulse.data.DueStore.data, com.spendpulse.data.EmiPlan.all) { txns, data, plans ->
+        com.spendpulse.data.DueStore.items(data, plans, txns, java.time.LocalDate.now())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun startEmi(t: Txn, months: Int, category: String) = viewModelScope.launch { repo.startEmi(t, months, category) }
     fun cancelEmi(emi: com.spendpulse.data.Emi) = viewModelScope.launch { repo.cancelEmi(emi) }
     fun toggleExcluded(t: Txn) = viewModelScope.launch { repo.toggleExcluded(t) }

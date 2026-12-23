@@ -50,6 +50,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -113,6 +114,9 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     // The Quick Settings tile asks for "Add cash" to open the next time the app is on screen.
     val openCash by QuickAddBus.openCash.collectAsState()
     LaunchedEffect(openCash) { if (openCash) { tab = 0; showAdd = true; QuickAddBus.openCash.value = false } }
+    // A tapped reminder asks for the Upcoming screen.
+    val openDues by DuesBus.open.collectAsState()
+    LaunchedEffect(openDues) { if (openDues) { tab = 6; DuesBus.open.value = false } }
     val d by vm.state.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val sheetTxn by vm.sheetTxn.collectAsStateWithLifecycle()
@@ -162,25 +166,28 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
         },
         bottomBar = { FloatingBar(tabs, tab, { tab = it }) { showAdd = true } }
     ) { inner ->
-        // Screens slide in from the side the tab sits on, so the move has a direction.
+        // Changing tabs has no direction: one screen simply fades into the next.
         AnimatedContent<Int>(
             targetState = tab,
-            transitionSpec = {
-                val forward = targetState > initialState
-                (slideInHorizontally(spring(dampingRatio = .8f, stiffness = 380f)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(220)))
-                    .togetherWith(fadeOut(tween(110)))
-            },
+            transitionSpec = { fadeIn(tween(150)).togetherWith(fadeOut(tween(90))) },
             modifier = Modifier.padding(inner), label = "tab"
         ) { current ->
-            when (current) {
-                0 -> HomeScreen(d, budgets, vm, { showAdd = true }) { tab = it }
-                1 -> InsightsScreen(d, budgets, vm) { tab = it }
-                2 -> ActivityScreen(d, vm)
-                3 -> BudgetsScreen(d, budgets, vm) { tab = 5 }
-                4 -> SettingsScreen(lock, activity, vm, onLockNow, { tab = 5 }) { changingPin = true }
-                else -> CategoriesScreen(vm, { activity.onBackPressedDispatcher.onBackPressed() }) { name ->
-                    // Show what is filed there, across all months.
-                    vm.query.value = name; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; tab = 2
+            // A fresh flag for each screen, so opening a tab never slides.
+            val flag = remember { ScrollFlag() }
+            CompositionLocalProvider(LocalScrollFlag provides flag) {
+                Box(Modifier.fillMaxSize().nestedScroll(flag)) {
+                    when (current) {
+                        0 -> HomeScreen(d, budgets, vm, { showAdd = true }) { tab = it }
+                        1 -> InsightsScreen(d, budgets, vm) { tab = it }
+                        2 -> ActivityScreen(d, vm)
+                        3 -> BudgetsScreen(d, budgets, vm) { tab = 5 }
+                        4 -> SettingsScreen(lock, activity, vm, onLockNow, { tab = 5 }) { changingPin = true }
+                        6 -> DuesScreen(vm) { activity.onBackPressedDispatcher.onBackPressed() }
+                        else -> CategoriesScreen(vm, { activity.onBackPressedDispatcher.onBackPressed() }) { name ->
+                            // Show what is filed there, across all months.
+                            vm.query.value = name; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; tab = 2
+                        }
+                    }
                 }
             }
         }
@@ -211,6 +218,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
             }
         }
         item { Box(Modifier.enter(0)) { HeroBlock(d, budgets["Total"]) } }
+        if (d.isCurrentMonth) item { Box(Modifier.enter(1)) { DuesHomeCard(vm, d, budgets["Total"]) { onTab(6) } } }
         item { Box(Modifier.enter(1)) { HomeTiles(d, budgets["Total"], { onTab(1) }, { onTab(3) }) } }
         item {
             Box(Modifier.enter(2)) { QuickCaptureRow(
@@ -266,7 +274,7 @@ fun TxnLine(
     onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    Column(Modifier.enter(2)) {
+    Column {
         if (showDivider) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Row(
             Modifier.fillMaxWidth()

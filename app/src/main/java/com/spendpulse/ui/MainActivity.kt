@@ -107,12 +107,22 @@ class MainActivity : FragmentActivity() {
             }
         }
         handleQuickAdd(intent)
+        handleDues(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleQuickAdd(intent)
+        handleDues(intent)
+    }
+
+    /** A reminder notification opens the Upcoming screen. */
+    private fun handleDues(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_DUES, false) == true) {
+            intent.removeExtra(EXTRA_DUES)
+            DuesBus.open.value = true
+        }
     }
 
     /** The Quick Settings tile opens the app straight to Add cash. */
@@ -221,5 +231,6 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val LOCK_AFTER_MS = 30_000L
         const val EXTRA_QUICK_ADD = "quick_add_cash"
+        const val EXTRA_DUES = "open_dues"
     }
 }

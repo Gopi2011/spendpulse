@@ -11,25 +11,50 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
-/** Cards slide in from the right one after another, like Recent activity. Plays once, not again on every scroll. */
+/** Remembers whether the screen on show has been scrolled up or down yet. */
+class ScrollFlag : NestedScrollConnection {
+    var scrolled = false
+        private set
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y != 0f) scrolled = true
+        return Offset.Zero
+    }
+}
+
+val LocalScrollFlag = staticCompositionLocalOf<ScrollFlag?> { null }
+
+/**
+ * What scrolling brings into view slides in from the right, every time, up or down.
+ * What is already there when a screen or tab opens only fades in.
+ */
 fun Modifier.enter(index: Int = 0): Modifier = composed {
-    var shown by rememberSaveable { mutableStateOf(false) }
-    val v = remember { Animatable(if (shown) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (!shown) {
-            v.animateTo(1f, tween(800, index.coerceIn(0, 6) * 110, FastOutSlowInEasing))
-            shown = true
+    val flag = LocalScrollFlag.current
+    val slide = remember { flag?.scrolled == true }
+    val v = remember { Animatable(0f) }
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(seen) {
+        // Waits until it is really on screen: the list builds some items before they show.
+        if (seen) v.animateTo(
+            1f,
+            if (slide) tween(450, easing = FastOutSlowInEasing) else tween(250, index.coerceIn(0, 6) * 40)
+        )
+    }
+    onGloballyPositioned { if (!seen && it.boundsInWindow().height > 0f) seen = true }
+        .graphicsLayer {
+            alpha = v.value
+            if (slide) translationX = (1f - v.value) * size.width
         }
-    }
-    graphicsLayer {
-        alpha = v.value
-        translationX = (1f - v.value) * size.width
-    }
 }
 
 /** A tap target that sinks a little under the finger and springs back. */
