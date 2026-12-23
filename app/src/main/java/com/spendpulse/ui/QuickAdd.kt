@@ -2,6 +2,8 @@ package com.spendpulse.ui
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -102,25 +104,44 @@ fun scanUpi(ctx: Context, onResult: (UpiTarget) -> Unit) {
     }
 }
 
-/** Hands the payment to the user's UPI app, with the amount and note already filled in. */
-fun launchUpiPayment(ctx: Context, target: UpiTarget, amountPaise: Long, note: String) {
-    val uri = Uri.parse(QuickAddParser.buildUpiLink(target, amountPaise, note))
-    try {
-        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "Pay with"))
-    } catch (_: Throwable) {
-        Toast.makeText(ctx, "No UPI app found to pay with", Toast.LENGTH_SHORT).show()
-    }
+private data class UpiApp(val pkg: String, val label: String)
+
+/** The installed apps that can take a UPI payment. */
+private fun upiApps(ctx: Context): List<UpiApp> {
+    val pm = ctx.packageManager
+    return pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
+        .map { UpiApp(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
+        .distinctBy { it.pkg }
+        .sortedBy { it.label }
 }
 
 /**
- * After a QR is scanned: pick a category and note, then pay. The choice is parked by handle so
+ * Copies the payee's UPI ID and opens the UPI app on its own home screen. No payment link is
+ * handed over: UPI apps often refuse one from another app when the payee is a person or a plain
+ * shop sticker.
+ */
+private fun copyIdAndOpen(ctx: Context, vpa: String, app: UpiApp?) {
+    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("UPI ID", vpa))
+    val open = app?.let { ctx.packageManager.getLaunchIntentForPackage(it.pkg) }
+    val opened = open != null && runCatching { ctx.startActivity(open) }.isSuccess
+    Toast.makeText(
+        ctx,
+        if (opened) "UPI ID copied. Paste it, or scan the QR again."
+        else "UPI ID copied. Open your UPI app to pay.",
+        Toast.LENGTH_LONG
+    ).show()
+}
+
+/**
+ * After a QR is scanned: pick a category and note, then pay in the UPI app. The choice is parked by handle so
  * the incoming payment alert comes back already labelled.
  */
 @Composable
 fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val cats by CategoryStore.all.collectAsState()
-    var amount by remember { mutableStateOf(target.amountPaise?.let { (it / 100).toString() } ?: "") }
+    val apps = remember { upiApps(ctx) }
+    var app by remember { mutableStateOf(apps.firstOrNull()) }
     var category by remember { mutableStateOf("Other") }
     var note by remember { mutableStateOf("") }
 
@@ -130,11 +151,20 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.enter()) {
                 Text(target.vpa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    amount, { amount = it.filter { c -> c.isDigit() || c == '.' } },
-                    Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("Amount (\u20b9)") }, singleLine = true,
-                    enabled = target.amountPaise == null
-                )
+                target.amountPaise?.let {
+                    Text(
+                        "QR amount: \u20b9" + String.format(java.util.Locale.US, "%.2f", it / 100.0),
+                        style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
+                if (apps.size > 1) {
+                    Text("Open in", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        apps.forEach { a ->
+                            FilterChip(selected = a == app, onClick = { app = a }, shape = CircleShape, label = { Text(a.label) })
+                        }
+                    }
+                }
                 Text("Category", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 // One scrolling line: there are too many categories to stack in a dialog.
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,14 +186,12 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
         confirmButton = {
             Button(
                 onClick = {
-                    val paise = (amount.toDoubleOrNull() ?: 0.0).times(100).toLong()
-                    if (paise <= 0) { Toast.makeText(ctx, "Enter an amount first", Toast.LENGTH_SHORT).show(); return@Button }
                     PendingLabels.set(target.vpa, category, note)
-                    launchUpiPayment(ctx, target, paise, note)
+                    copyIdAndOpen(ctx, target.vpa, app)
                     onDismiss()
                 },
                 shape = CircleShape
-            ) { Text("Pay in UPI app") }
+            ) { Text("Copy ID & open app") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
     )

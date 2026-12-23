@@ -7,6 +7,14 @@
     <!-- Only ever used to fetch merchant icons, and only when that setting is on. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Lets Scan & pay list the installed UPI apps (Android 11+ hides them otherwise). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SpendApp"
         android:allowBackup="false"
