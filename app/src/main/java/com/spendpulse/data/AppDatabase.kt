@@ -3,6 +3,7 @@ package com.spendpulse.data
 import android.content.Context
 import androidx.room.*
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class Converters {
     @TypeConverter fun fromSource(s: Source): String = s.name
@@ -21,7 +22,7 @@ class Converters {
  */
 @Database(
     entities = [Txn::class, CategoryRule::class, Budget::class, PersonLabel::class],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -32,16 +33,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun personDao(): PersonDao
 
     companion object {
-        /**
-         * Example of the shape a real migration takes; add new ones here and never remove one.
-         *
-         * private val MIGRATION_6_7 = object : Migration(6, 7) {
-         *     override fun migrate(db: SupportSQLiteDatabase) {
-         *         db.execSQL("ALTER TABLE transactions ADD COLUMN tag TEXT")
-         *     }
-         * }
-         */
-        private val MIGRATIONS: Array<Migration> = emptyArray()
+        /** Add new migrations here and never remove one. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN subCategory TEXT")
+            }
+        }
+        private val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_6_7)
 
         @Volatile private var inst: AppDatabase? = null
 

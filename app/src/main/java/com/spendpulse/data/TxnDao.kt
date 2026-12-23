@@ -41,7 +41,7 @@ interface TxnDao {
     @Query("UPDATE transactions SET category = :to WHERE category = :from")
     suspend fun renameCategory(from: String, to: String)
 
-    @Query("UPDATE transactions SET category = :c WHERE LOWER(merchant) = LOWER(:m)")
+    @Query("UPDATE transactions SET category = :c, subCategory = CASE WHEN category = :c THEN subCategory ELSE NULL END WHERE LOWER(merchant) = LOWER(:m)")
     suspend fun recategorize(m: String, c: String)
 
     /*
@@ -67,8 +67,14 @@ interface TxnDao {
     @Query("UPDATE transactions SET note = :note WHERE id = :id")
     suspend fun setNote(id: Long, note: String)
 
-    @Query("UPDATE transactions SET category = :category WHERE id = :id")
+    @Query("UPDATE transactions SET category = :category, subCategory = CASE WHEN category = :category THEN subCategory ELSE NULL END WHERE id = :id")
     suspend fun setCategory(id: Long, category: String)
+
+    @Query("UPDATE transactions SET subCategory = :sub WHERE id = :id")
+    suspend fun setSubCategory(id: Long, sub: String?)
+
+    @Query("UPDATE transactions SET category = 'Other', subCategory = NULL WHERE category = :name")
+    suspend fun dropCategory(name: String)
 
     @Query("UPDATE transactions SET excluded = :excluded WHERE id = :id")
     suspend fun setExcluded(id: Long, excluded: Boolean)

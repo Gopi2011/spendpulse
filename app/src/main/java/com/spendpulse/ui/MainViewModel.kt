@@ -197,6 +197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // payments whose alert only ever said 9876543210@ybl.
             val label = named[t.vpa ?: t.merchant.lowercase()].orEmpty()
             val matches = q.isBlank() || t.merchant.contains(q, true) || t.category.contains(q, true) ||
+                t.subCategory?.contains(q, true) == true ||
                 t.note.contains(q, true) || t.vpa?.contains(q, true) == true || label.contains(q, true)
             matches && when (f) { TxnFilter.ALL -> true; TxnFilter.SPENT -> t.isDebit; TxnFilter.INCOME -> !t.isDebit }
         }.sortedByDescending { it.timestamp }
@@ -310,6 +311,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun markOwnAccount(t: Txn) = viewModelScope.launch { repo.markOwnAccount(t) }
     fun unmarkOwnAccount(t: Txn) = viewModelScope.launch { repo.unmarkOwnAccount(t) }
     fun setCategory(t: Txn, c: String, remember: Boolean) = viewModelScope.launch { repo.setCategory(t, c, remember) }
+    fun setSubCategory(t: Txn, sub: String?) = viewModelScope.launch { repo.setSubCategory(t, sub) }
+    fun deleteCategory(name: String) = viewModelScope.launch { repo.deleteCategory(name) }
     fun setNote(t: Txn, note: String) = viewModelScope.launch { repo.setNote(t, note) }
     fun split(t: Txn, ways: Int) = viewModelScope.launch { repo.split(t, ways) }
     fun unsplit(t: Txn) = viewModelScope.launch { repo.unsplit(t) }

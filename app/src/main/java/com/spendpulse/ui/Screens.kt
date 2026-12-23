@@ -176,8 +176,12 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
                 0 -> HomeScreen(d, budgets, vm, { showAdd = true }) { tab = it }
                 1 -> InsightsScreen(d, budgets, vm) { tab = it }
                 2 -> ActivityScreen(d, vm)
-                3 -> BudgetsScreen(d, budgets, vm)
-                else -> SettingsScreen(lock, activity, vm, onLockNow) { changingPin = true }
+                3 -> BudgetsScreen(d, budgets, vm) { tab = 5 }
+                4 -> SettingsScreen(lock, activity, vm, onLockNow, { tab = 5 }) { changingPin = true }
+                else -> CategoriesScreen(vm, { activity.onBackPressedDispatcher.onBackPressed() }) { name ->
+                    // Show what is filed there, across all months.
+                    vm.query.value = name; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; tab = 2
+                }
             }
         }
     }
@@ -282,7 +286,7 @@ fun TxnLine(
             Column(Modifier.weight(1f)) {
                 Text(payeeName(t), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Chip(t.category)
+                    Chip(t.category + (t.subCategory?.let { " \u00b7 $it" } ?: ""))
                     if (recurring) Chip("repeats", MaterialTheme.colorScheme.secondary)
                     if (t.splitWays > 1) Chip("split ${t.splitWays}")
                     Text(
@@ -456,6 +460,15 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
             val allCats by CategoryStore.all.collectAsState()
             var adding by remember { mutableStateOf(false) }
             var newCat by remember { mutableStateOf("") }
+            val info = categoryInfo(t.category)
+            if (info.subs.isNotEmpty()) LazyRow(Modifier.padding(bottom = 8.dp)) {
+                items(info.subs.size) { i ->
+                    val s = info.subs[i]
+                    SubTile(s, info.name == "Subscriptions", selected = s.name == t.subCategory, color = Color(info.color)) {
+                        vm.setSubCategory(t, if (s.name == t.subCategory) null else s.name)
+                    }
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 allCats.forEach { c ->
                     FilterChip(
@@ -684,10 +697,10 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
             Column(Modifier.animateItem()) {
                 // A heading each time the day changes.
                 if (i == 0 || dayName(visible[i - 1].timestamp) != dayName(t.timestamp)) Text(
-                    dayName(t.timestamp), Modifier.padding(top = 4.dp, bottom = 8.dp).enter(1), style = MaterialTheme.typography.titleSmall
+                    dayName(t.timestamp), Modifier.padding(top = 4.dp, bottom = 8.dp).enter(if (i < 6) i else 0), style = MaterialTheme.typography.titleSmall
                 )
                 Box(
-                    Modifier.fillMaxWidth().enter(2).clip(RoundedCornerShape(20.dp))
+                    Modifier.fillMaxWidth().enter(if (i < 6) i else 0).clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp)
                 ) {
                     TxnLine(t, showDivider = false, recurring = false, onClick = { vm.selected.value = t.id })
@@ -709,12 +722,17 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
 }
 
 @Composable
-fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel) {
+fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onCategories: () -> Unit) {
     var editing by remember { mutableStateOf<String?>(null) }
-    val keys = listOf("Total") + CategoryStore.all.collectAsState().value
+    // Only the everyday ones, plus any with a budget or spending, so the grid stays short.
+    val everyday = listOf("Food", "Groceries", "Travel", "Bills", "Shopping", "Entertainment", "Health", "Other")
+    val keys = listOf("Total") + CategoryStore.all.collectAsState().value.filter { c ->
+        c in everyday || c !in CategoryStore.builtIn || budgets[c] != null || d.byCategory.any { it.first == c }
+    }
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         item { PaydayPlanCard(d) }
+        item { ActionRow("All categories", onClick = onCategories) }
         items(keys.chunked(2)) { pair ->
             Row(Modifier.fillMaxWidth().enter(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { key ->
@@ -761,7 +779,7 @@ fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel) {
 }
 
 @Composable
-fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel, onLockNow: () -> Unit, onChangePin: () -> Unit) {
+fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel, onLockNow: () -> Unit, onCategories: () -> Unit, onChangePin: () -> Unit) {
     val ctx = LocalContext.current
     val bioAvailable = remember { canUseBiometric(ctx) }
     var bio by remember { mutableStateOf(lock.biometricEnabled) }
@@ -770,6 +788,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Text("Settings", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
         item { AlertFloorCard(vm) }
+        item { ActionRow("Categories and sub-categories", onClick = onCategories) }
         item {
             SettingsGroup("Appearance", "Light, dark or like your phone", Art.PALETTE, Pastel.LILAC, 1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

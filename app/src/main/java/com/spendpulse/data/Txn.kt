@@ -31,5 +31,6 @@ data class Txn(
     val vpa: String? = null,       // UPI handle or phone the money went to
     val isPerson: Boolean = false, // a person rather than a shop
     val bank: String? = null,      // "HDFC Bank", from the sender ID
-    val instrument: Instrument = Instrument.ACCOUNT
+    val instrument: Instrument = Instrument.ACCOUNT,
+    val subCategory: String? = null
 )

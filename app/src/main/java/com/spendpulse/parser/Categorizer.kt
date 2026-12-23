@@ -90,8 +90,8 @@ object Categorizer {
      */
     private val noteHints = listOf(
         Regex("\\b(trip|travel|flight|train|hotel|holiday|cab fare)\\b") to "Travel",
-        Regex("\\b(rent|deposit|maintenance)\\b") to "Rent",
-        Regex("\\b(gift|birthday|wedding|anniversary)\\b") to "Gifts",
+        Regex("\\b(rent|deposit|maintenance)\\b") to "Home & Rent",
+        Regex("\\b(gift|birthday|wedding|anniversary)\\b") to "Gifts & Donations",
         Regex("\\b(loan|lent|borrow|repay|settle|owed)\\b") to "Lending",
         Regex("\\b(medical|doctor|medicine|pharmacy|hospital|clinic)\\b") to "Health",
         Regex("\\b(school|fees|tuition|course|books)\\b") to "Education",

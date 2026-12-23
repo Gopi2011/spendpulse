@@ -1,5 +1,7 @@
 package com.spendpulse.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -134,11 +136,10 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
                     enabled = target.amountPaise == null
                 )
                 Text("Category", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                cats.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { c ->
-                            FilterChip(selected = c == category, onClick = { category = c }, shape = CircleShape, label = { Text(c) })
-                        }
+                // One scrolling line: there are too many categories to stack in a dialog.
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    cats.forEach { c ->
+                        FilterChip(selected = c == category, onClick = { category = c }, shape = CircleShape, label = { Text(c) })
                     }
                 }
                 OutlinedTextField(

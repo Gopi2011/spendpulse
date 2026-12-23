@@ -16,23 +16,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
-/** Cards rise and fade in one after another. Plays once, not again on every scroll. */
+/** Cards slide in from the right one after another, like Recent activity. Plays once, not again on every scroll. */
 fun Modifier.enter(index: Int = 0): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
     val v = remember { Animatable(if (shown) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!shown) {
-            kotlinx.coroutines.delay(index.coerceAtMost(6) * 60L)
-            v.animateTo(1f, spring(dampingRatio = .75f, stiffness = Spring.StiffnessLow))
+            v.animateTo(1f, tween(800, index.coerceIn(0, 6) * 110, FastOutSlowInEasing))
             shown = true
         }
     }
     graphicsLayer {
-        alpha = v.value.coerceIn(0f, 1f)
-        translationY = (1f - v.value) * 36.dp.toPx()
-        val s = .96f + .04f * v.value
-        scaleX = s
-        scaleY = s
+        alpha = v.value
+        translationX = (1f - v.value) * size.width
     }
 }
 
@@ -79,4 +75,22 @@ fun Modifier.bouncy(): Modifier = composed {
                 down = false
             }
         }
+}
+
+/** Icons spring up from small with a little turn, one after another. Plays once. */
+fun Modifier.pop(index: Int = 0): Modifier = composed {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val v = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!shown) {
+            kotlinx.coroutines.delay(300L + index.coerceIn(0, 6) * 80L)
+            v.animateTo(1f, spring(dampingRatio = .4f, stiffness = Spring.StiffnessLow))
+            shown = true
+        }
+    }
+    graphicsLayer {
+        scaleX = v.value
+        scaleY = v.value
+        rotationZ = (1f - v.value) * -35f
+    }
 }

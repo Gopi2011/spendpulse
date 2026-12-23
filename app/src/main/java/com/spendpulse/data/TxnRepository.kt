@@ -202,6 +202,16 @@ class TxnRepository(
         }
     }
 
+    suspend fun setSubCategory(t: Txn, sub: String?) = dao.setSubCategory(t.id, sub)
+
+    /** A user-made category goes; what was filed under it is kept, under Other. */
+    suspend fun deleteCategory(name: String) {
+        dao.dropCategory(name)
+        rules.renameCategory(name, "Other")
+        budgetDao.delete(name)
+        CategoryStore.remove(name)
+    }
+
     suspend fun toggleExcluded(t: Txn) = dao.setExcluded(t.id, !t.excluded)
 
     /** "This is my own account": leaves out this payment and every one to or from that payee. */
