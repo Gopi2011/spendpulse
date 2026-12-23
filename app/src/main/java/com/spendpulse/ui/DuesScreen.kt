@@ -46,7 +46,7 @@ object DuesBus {
 }
 
 /** Banks and lenders offered for an EMI, with the domain their icon comes from. */
-private val lenderDomains = linkedMapOf(
+internal val lenderDomains = linkedMapOf(
     "HDFC Bank" to "hdfcbank.com", "SBI" to "sbi.co.in", "ICICI Bank" to "icicibank.com",
     "Axis Bank" to "axisbank.com", "Kotak" to "kotak.com", "IDFC First" to "idfcfirstbank.com",
     "IndusInd" to "indusind.com", "Yes Bank" to "yesbank.in", "Federal Bank" to "federalbank.co.in",
@@ -66,7 +66,7 @@ private val monthName = DateTimeFormatter.ofPattern("MMMM")
  * when those are on; a coloured badge with the name stands in otherwise.
  */
 @Composable
-private fun DueMark(due: Due, bank: String?, size: Dp = 42.dp) {
+internal fun DueMark(due: Due, bank: String?, size: Dp = 42.dp) {
     val brand = brandDomains.entries.firstOrNull { due.name.contains(it.key, ignoreCase = true) }?.value
     val domain = when {
         !MerchantIcons.enabled -> null
@@ -459,127 +459,5 @@ private fun DueSheet(item: DueItem, vm: MainViewModel, today: LocalDate, onDismi
             }) { Text("Remove") }
         },
         dismissButton = { TextButton(onClick = { removing = false }) { Text("Keep") } }
-    )
-}
-
-/** Add or change an EMI or subscription. For a split purchase only the date and bank can change. */
-@Composable
-private fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKind, onDone: () -> Unit) {
-    val ctx = LocalContext.current
-    val old = item?.due
-    val today = LocalDate.now()
-    val purchase = old?.fromPurchase == true
-    val start = item?.periods?.firstOrNull { !it.paid }?.date?.takeIf { old?.day != 0 }
-        ?: suggestion?.let { s ->
-            val thisMonth = today.withDayOfMonth(minOf(s.day, today.lengthOfMonth()))
-            if (thisMonth.isBefore(today)) thisMonth.plusMonths(1) else thisMonth
-        }
-
-    var kind by remember { mutableStateOf(old?.kind ?: if (suggestion != null) DueKind.SUB else startKind) }
-    var name by remember { mutableStateOf(old?.name ?: suggestion?.merchant.orEmpty()) }
-    var amount by remember { mutableStateOf(((old?.paise ?: suggestion?.amountPaise)?.let { p -> if (p % 100 == 0L) "${p / 100}" else "${p / 100.0}" }).orEmpty()) }
-    var date by remember { mutableStateOf(start) }
-    var every by remember { mutableIntStateOf(old?.everyMonths ?: 1) }
-    var months by remember { mutableStateOf(old?.count?.takeIf { it > 0 }?.toString().orEmpty()) }
-    var done by remember { mutableStateOf(item?.periods?.count { it.paid }?.toString() ?: "0") }
-    var bank by remember { mutableStateOf(item?.bank) }
-    var auto by remember { mutableStateOf(old?.autoRenew ?: true) }
-
-    val paise = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong()
-    val total = months.toIntOrNull() ?: 0
-    val already = done.toIntOrNull() ?: 0
-    val ready = date != null && (purchase || (name.isNotBlank() && paise > 0 && (kind == DueKind.SUB || (total in 1..600 && already in 0 until total))))
-
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(if (old == null) "Add" else "Edit") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (old == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = kind == DueKind.EMI, onClick = { kind = DueKind.EMI }, label = { Text("EMI") })
-                    FilterChip(selected = kind == DueKind.SUB, onClick = { kind = DueKind.SUB }, label = { Text("Subscription") })
-                }
-                if (!purchase) {
-                    OutlinedTextField(name, { name = it }, label = { Text(if (kind == DueKind.EMI) "Name, e.g. Bike loan" else "Name, e.g. Netflix") }, singleLine = true)
-                    // The same services, with the same icons, as the Subscriptions category.
-                    if (kind == DueKind.SUB && old == null) {
-                        val info = categoryInfo("Subscriptions")
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            info.subs.filter { it.name != "Others" }.forEach { s ->
-                                SubTile(s, brand = true, selected = name == s.name, color = Color(info.color)) { name = s.name }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        amount, { v -> amount = v.filter { it.isDigit() || it == '.' } }, label = { Text("Amount (\u20b9)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        val from = date ?: today
-                        DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, from.year, from.monthValue - 1, from.dayOfMonth).show()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(date?.let { "Next due: " + it.format(fullDay) } ?: "Choose next due date")
-                }
-                if (kind == DueKind.SUB) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1 to "Monthly", 3 to "Quarterly", 12 to "Yearly").forEach { (n, label) ->
-                            FilterChip(selected = every == n, onClick = { every = n }, label = { Text(label) })
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Renews automatically", Modifier.weight(1f))
-                        Switch(checked = auto, onCheckedChange = { auto = it })
-                    }
-                } else {
-                    if (!purchase) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            months, { v -> months = v.filter { it.isDigit() } }, label = { Text("Total months") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            done, { v -> done = v.filter { it.isDigit() } }, label = { Text("Already paid") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Text("Bank or lender", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        lenderDomains.keys.forEach { b ->
-                            FilterChip(selected = bank == b, onClick = { bank = if (bank == b) null else b }, label = { Text(b) })
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = ready, onClick = {
-                val next = date ?: return@TextButton
-                val month = DueMath.monthIndex(next)
-                if (purchase && old != null) {
-                    DueStore.setMeta(old.id, EmiMeta(next.dayOfMonth, bank, month))
-                } else {
-                    val emi = kind == DueKind.EMI
-                    DueStore.put(
-                        Due(
-                            id = old?.id ?: ("d" + java.lang.Long.toString(System.currentTimeMillis(), 36)),
-                            kind = kind, name = name.trim(), paise = paise, day = next.dayOfMonth,
-                            first = if (emi) month - already else month,
-                            everyMonths = if (emi) 1 else every,
-                            count = if (emi) total else 0,
-                            trackFrom = month,
-                            bank = if (emi) bank else null,
-                            autoRenew = emi || auto,
-                            cancelled = old?.cancelled ?: false,
-                            cancelSoon = old?.cancelSoon ?: false
-                        )
-                    )
-                }
-                onDone()
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } }
     )
 }
