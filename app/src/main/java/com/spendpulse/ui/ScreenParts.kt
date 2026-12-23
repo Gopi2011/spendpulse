@@ -50,14 +50,21 @@ fun ActionRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
 
 /** Total of what the list below is showing. */
 @Composable
-fun ActivitySummary(shown: List<Txn>) {
-    val spent = shown.filter { it.isDebit && !it.excluded }.sumOf { it.amountPaise }
+fun ActivitySummary(shown: List<Txn>, filter: TxnFilter) {
+    // Transfers between the user's own accounts are listed but never added to either total.
+    val counted = shown.filter { !it.excluded }
+    val spent = counted.filter { it.isDebit }.sumOf { it.amountPaise }
+    val income = counted.filter { !it.isDebit }.sumOf { it.amountPaise }
+    val main = if (filter == TxnFilter.INCOME) income else spent
     PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().enter()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Spent in this list", style = MaterialTheme.typography.titleSmall)
-                Text(rupees(rolling(spent)), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (shown.size == 1) "1 payment" else "${shown.size} payments", style = MaterialTheme.typography.bodySmall)
+                Text(if (filter == TxnFilter.INCOME) "Income in this list" else "Spent in this list", style = MaterialTheme.typography.titleSmall)
+                Text(rupees(rolling(main)), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                if (filter == TxnFilter.ALL) Text(
+                    "Income " + rupees(rolling(income)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                )
+                Text(if (shown.size == 1) "1 transaction" else "${shown.size} transactions", style = MaterialTheme.typography.bodySmall)
             }
             ArtView(Art.RECEIPT, Modifier.size(84.dp))
         }

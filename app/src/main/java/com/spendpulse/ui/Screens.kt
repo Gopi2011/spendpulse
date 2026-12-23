@@ -666,7 +666,7 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
             if (everyMonth) Text("Everything, all months", style = MaterialTheme.typography.titleSmall)
             else MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth)
         }
-        item { ActivitySummary(visible) }
+        item { ActivitySummary(visible, filter) }
         item {
             val card by vm.cardKey.collectAsStateWithLifecycle()
             card?.let {
