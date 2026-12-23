@@ -1,7 +1,6 @@
 package com.spendpulse.ui
 
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,6 +8,22 @@ import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
 import android.widget.Toast
+import android.widget.ImageView
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -133,9 +148,10 @@ private fun copyIdAndOpen(ctx: Context, vpa: String, app: UpiApp?) {
 }
 
 /**
- * After a QR is scanned: pick a category and note, then pay in the UPI app. The choice is parked by handle so
- * the incoming payment alert comes back already labelled.
+ * After a QR is scanned: pick a category and note, then pay in the UPI app. The choice is parked by
+ * handle so the incoming payment alert comes back already labelled.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
@@ -144,56 +160,119 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
     var app by remember { mutableStateOf(apps.firstOrNull()) }
     var category by remember { mutableStateOf("Other") }
     var note by remember { mutableStateOf("") }
+    val name = target.name ?: target.vpa
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Pay ${target.name ?: target.vpa}") },
-        text = {
-            Column(Modifier.enter()) {
-                Text(target.vpa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                target.amountPaise?.let {
-                    Text(
-                        "QR amount: \u20b9" + String.format(java.util.Locale.US, "%.2f", it / 100.0),
-                        style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp)
-                    )
-                }
-                if (apps.size > 1) {
-                    Text("Open in", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        apps.forEach { a ->
-                            FilterChip(selected = a == app, onClick = { app = a }, shape = CircleShape, label = { Text(a.label) })
-                        }
-                    }
-                }
-                Text("Category", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                // One scrolling line: there are too many categories to stack in a dialog.
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    cats.forEach { c ->
-                        FilterChip(selected = c == category, onClick = { category = c }, shape = CircleShape, label = { Text(c) })
-                    }
-                }
-                OutlinedTextField(
-                    note, { note = it }, Modifier.fillMaxWidth().padding(top = 12.dp),
-                    label = { Text("Note (optional)") }, singleLine = true
-                )
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().enter().clip(RoundedCornerShape(26.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val ink = MaterialTheme.colorScheme.onPrimaryContainer
+                PayeeMark(name)
+                Text(name, color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                if (target.name != null) Text(target.vpa, color = ink, style = MaterialTheme.typography.bodySmall)
                 Text(
-                    "We'll remember this so the payment lands under $category by itself.",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
+                    target.amountPaise?.let { "QR amount: \u20b9" + String.format(java.util.Locale.US, "%.2f", it / 100.0) }
+                        ?: "Enter the amount in your UPI app",
+                    color = ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)
                 )
             }
-        },
-        confirmButton = {
+            Text("Category", style = MaterialTheme.typography.labelLarge)
+            // Four to a row, scrolling down: nothing moves sideways.
+            Column(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
+                cats.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { c ->
+                            val info = categoryInfo(c)
+                            PickTile(c, c == category, Modifier.weight(1f), { category = c }) {
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape).background(Color(info.color)),
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(info.icon, null, tint = Color.White) }
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            if (apps.isNotEmpty()) {
+                Text("Pay with", style = MaterialTheme.typography.labelLarge)
+                apps.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { a ->
+                            PickTile(a.label, a == app, Modifier.weight(1f), { app = a }) { AppIcon(a.pkg) }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            OutlinedTextField(
+                note, { note = it }, Modifier.fillMaxWidth(),
+                label = { Text("Note (optional)") }, singleLine = true, shape = RoundedCornerShape(18.dp)
+            )
             Button(
                 onClick = {
                     PendingLabels.set(target.vpa, category, note)
                     copyIdAndOpen(ctx, target.vpa, app)
                     onDismiss()
                 },
-                shape = CircleShape
-            ) { Text("Copy ID & open app") }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
+                modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape
+            ) { Text(app?.let { "Copy ID & open ${it.label}" } ?: "Copy UPI ID", fontWeight = FontWeight.ExtraBold) }
+        }
+    }
+}
+
+/** The payee's first letter, with a ring that keeps spreading out from it. */
+@Composable
+private fun PayeeMark(name: String) {
+    val t by rememberInfiniteTransition(label = "payee").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1800)), label = "payeeRing"
+    )
+    val ring = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(64.dp).graphicsLayer { scaleX = 1f + .45f * t; scaleY = 1f + .45f * t; alpha = 1f - t }
+                .border(3.dp, ring, CircleShape)
+        )
+        Box(Modifier.size(64.dp).clip(CircleShape).background(ring), contentAlignment = Alignment.Center) {
+            Text(
+                name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+}
+
+/** An icon over its name; the chosen one is outlined. */
+@Composable
+private fun PickTile(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Column(
+        modifier.padding(3.dp).clip(RoundedCornerShape(20.dp))
+            .border(2.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        icon()
+        Text(
+            label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp)
+        )
+    }
+}
+
+/** The app's own icon, as installed on this phone right now. */
+@Composable
+private fun AppIcon(pkg: String) {
+    val ctx = LocalContext.current
+    AndroidView(
+        factory = { ImageView(it) },
+        update = { view -> view.setImageDrawable(runCatching { ctx.packageManager.getApplicationIcon(pkg) }.getOrNull()) },
+        modifier = Modifier.size(44.dp)
     )
 }
 
