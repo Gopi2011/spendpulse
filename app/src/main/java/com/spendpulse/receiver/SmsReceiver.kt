@@ -5,11 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.spendpulse.SpendApp
+import com.spendpulse.data.DueStore
+import com.spendpulse.data.EmiFetcher
 import com.spendpulse.data.Source
+import com.spendpulse.parser.EmiAlertParser
+import com.spendpulse.parser.SubAlertParser
 import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -18,6 +23,20 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = msgs.firstOrNull()?.originatingAddress
         if (!TxnParser.isBankSender(sender)) return          // ignore personal chats
         val body = msgs.joinToString("") { it.messageBody ?: "" }
+        val emi = EmiAlertParser.parse(body, sender)
+        if (emi != null) {
+            DueStore.load(context)
+            EmiFetcher.add(emi, LocalDate.now())
+            // A reminder says money will leave; it is not a payment yet.
+            if (emi.upcoming) return
+        } else {
+            val plan = SubAlertParser.parse(body, sender)
+            if (plan != null) {
+                DueStore.load(context)
+                EmiFetcher.add(plan, LocalDate.now())
+                if (plan.upcoming) return
+            }
+        }
         val parsed = TxnParser.parse(body, sender) ?: return
 
         val pending = goAsync()

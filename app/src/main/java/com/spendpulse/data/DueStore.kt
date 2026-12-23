@@ -15,7 +15,8 @@ data class EmiMeta(val day: Int = 0, val bank: String? = null, val trackFrom: In
 data class DueData(
     val dues: List<Due> = emptyList(),               // added by hand
     val paid: Map<String, Boolean> = emptyMap(),     // "dueId|month" -> what the person said
-    val meta: Map<String, EmiMeta> = emptyMap()
+    val meta: Map<String, EmiMeta> = emptyMap(),
+    val dismissed: Set<String> = emptySet()          // fetched EMIs the person removed
 )
 
 /** SharedPreferences, so no database schema change. */
@@ -37,7 +38,8 @@ object DueStore {
         _data.value.copy(
             dues = _data.value.dues.filterNot { it.id == id },
             paid = _data.value.paid.filterKeys { !it.startsWith("$id|") },
-            meta = _data.value.meta - id
+            meta = _data.value.meta - id,
+            dismissed = if (id.startsWith("sms:")) _data.value.dismissed + id else _data.value.dismissed
         )
     )
     fun setPaid(key: String, paid: Boolean) = save(_data.value.copy(paid = _data.value.paid + (key to paid)))
@@ -86,6 +88,7 @@ object DueStore {
                 .put("from", it.trackFrom).put("bank", it.bank ?: "").put("auto", it.autoRenew)
                 .put("off", it.cancelled).put("soon", it.cancelSoon)
         }))
+        .put("dismissed", JSONArray(d.dismissed.toList()))
         .put("paid", JSONObject().apply { d.paid.forEach { (k, v) -> put(k, v) } })
         .put("meta", JSONObject().apply {
             d.meta.forEach { (k, v) -> put(k, JSONObject().put("day", v.day).put("bank", v.bank ?: "").put("from", v.trackFrom)) }
@@ -113,6 +116,7 @@ object DueStore {
                 EmiMeta(m.optInt("day"), m.optString("bank").takeIf { it.isNotEmpty() }, m.optInt("from"))
             }
         } ?: emptyMap()
-        return DueData(dues, paid, meta)
+        val gone = root.optJSONArray("dismissed")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+        return DueData(dues, paid, meta, gone)
     }
 }

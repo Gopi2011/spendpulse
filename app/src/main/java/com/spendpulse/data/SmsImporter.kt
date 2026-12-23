@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
+import com.spendpulse.parser.EmiAlertParser
+import com.spendpulse.parser.SubAlertParser
 import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,6 +30,7 @@ object SmsImporter {
                 val body = c.getString(2) ?: continue
                 val date = c.getLong(3)
                 if (!TxnParser.isBankSender(sender)) continue
+                if (EmiAlertParser.parse(body, sender)?.upcoming == true || SubAlertParser.parse(body, sender)?.upcoming == true) continue
                 val parsed = TxnParser.parse(body, sender) ?: continue
                 if (repo.ingest(parsed, Source.IMPORT, date, id)) added++
             }
@@ -59,6 +62,7 @@ object SmsImporter {
                 val body = c.getString(2) ?: continue
                 val date = c.getLong(3)
                 if (!TxnParser.isBankSender(sender)) continue
+                if (EmiAlertParser.parse(body, sender)?.upcoming == true || SubAlertParser.parse(body, sender)?.upcoming == true) continue
                 val parsed = try { TxnParser.parse(body, sender) } catch (_: Throwable) { null } ?: continue
                 val existing = repo.bySmsId(id)
                 if (existing != null) { if (repo.repair(existing, parsed)) fixed++ }

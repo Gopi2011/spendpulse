@@ -181,6 +181,9 @@ class MainActivity : FragmentActivity() {
     /** First run: read the last 90 days of bank SMS so totals are correct from day one. */
     private fun importOldMessagesOnce() {
         try {
+            lifecycleScope.launch {
+                try { com.spendpulse.data.EmiFetcher.scan(applicationContext) } catch (_: Exception) {}
+            }
             val prefs = getSharedPreferences("app", MODE_PRIVATE)
             // Start-up and the permission result both land here, and the saved flag is only set
             // once a read finishes, so without `importing` a second read ran alongside the first.

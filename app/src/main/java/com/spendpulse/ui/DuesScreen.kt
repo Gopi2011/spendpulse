@@ -3,6 +3,7 @@
 package com.spendpulse.ui
 
 import android.app.DatePickerDialog
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spendpulse.data.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -114,7 +117,7 @@ private fun subtitle(item: DueItem): String {
     return if (due.kind == DueKind.EMI) {
         listOfNotNull(
             item.bank,
-            "${item.period.index + 1} of ${due.count}",
+            if (due.count > 0) "${item.period.index + 1} of ${due.count}" else "from bank SMS",
             when {
                 item.status == DueStatus.PAID -> "paid"
                 due.day <= 0 -> "set a due date"
@@ -205,6 +208,11 @@ fun DuesScreen(vm: MainViewModel, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var suggestion by remember { mutableStateOf<Recurring?>(null) }
 
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { try { EmiFetcher.scan(ctx) } catch (_: Exception) {} }
+
     val shown = all.filter { only == "ALL" || it.due.kind.name == only }
     val names = all.filter { it.due.kind == DueKind.SUB }.map { it.due.name.lowercase() }
     // Payments that repeat month after month and look like a service.
@@ -218,7 +226,24 @@ fun DuesScreen(vm: MainViewModel, onBack: () -> Unit) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    Text("Upcoming", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("Upcoming", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    IconButton(enabled = !refreshing, onClick = {
+                        scope.launch {
+                            refreshing = true
+                            val note = try {
+                                if (ctx.checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                                    "Allow SMS access to refresh"
+                                else { EmiFetcher.scan(ctx); "Updated from your SMS" }
+                            } catch (_: Exception) {
+                                "Could not read SMS"
+                            }
+                            refreshing = false
+                            Toast.makeText(ctx, note, Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        if (refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Filled.Refresh, "Refresh from SMS")
+                    }
                 }
             }
             item {
@@ -337,7 +362,14 @@ private fun DueSheet(item: DueItem, vm: MainViewModel, today: LocalDate, onDismi
                 StatusPill(item, today)
             }
             Spacer(Modifier.height(14.dp))
-            if (due.kind == DueKind.EMI) {
+            if (due.kind == DueKind.EMI && due.count == 0) {
+                Detail("Due date", "Day ${due.day} of each month")
+                item.periods.lastOrNull { it.pay != null }?.pay?.let { Detail("Last payment seen", it.date.format(fullDay)) }
+                Text(
+                    "Found in your bank messages. Tap Edit to add the total months.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (due.kind == DueKind.EMI) {
                 val paidCount = item.periods.count { it.paid }
                 item.periods.chunked(6).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
