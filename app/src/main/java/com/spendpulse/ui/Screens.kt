@@ -80,16 +80,6 @@ import java.util.Date
 private val pad = PaddingValues(16.dp)
 private val gap = Arrangement.spacedBy(12.dp)
 
-/** Hands the CSV to the phone's share sheet: mail, Drive, WhatsApp, whatever is installed. */
-fun shareCsv(ctx: android.content.Context, csv: String) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "SpendPulse export")
-        putExtra(Intent.EXTRA_TEXT, csv)
-    }
-    ctx.startActivity(Intent.createChooser(send, "Export transactions (CSV)"))
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 /** Names the user gave payees. Provided once at the root so every screen shows the same name. */
 val LocalPayeeNames = compositionLocalOf<Map<String, String>> { emptyMap() }
@@ -213,6 +203,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = gap) {
                 TrackingCard()
+                ReviewCard(vm)
                 SmallPaymentsNotice()
                 ChargedTwiceCard(vm)
                 NoteNudge(d, vm)
@@ -439,6 +430,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
     var askRule by remember(t.id) { mutableStateOf<String?>(null) }
     var emiOpen by remember(t.id) { mutableStateOf(false) }
     var confirmDelete by remember(t.id) { mutableStateOf(false) }
+    var editOpen by remember(t.id) { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = { vm.setNote(t, note); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -616,6 +608,11 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 }
                 Button({ vm.setNote(t, note); onDismiss() }, Modifier.weight(1f), shape = CircleShape) { Text("Done") }
             }
+            // An EMI instalment is managed from its plan, so it is not edited on its own.
+            if (t.source != com.spendpulse.data.Source.EMI) TextButton({ editOpen = true }, Modifier.fillMaxWidth()) {
+                Text("Edit amount, date or spent/received")
+            }
+            if (editOpen) EditEntryDialog(t, { paise, debit, at -> vm.editEntry(t, paise, debit, at) }) { editOpen = false }
             // Delete, for a stray duplicate of the same payment. Two taps so it isn't by accident.
             TextButton(
                 { if (confirmDelete) { vm.delete(t); onDismiss() } else confirmDelete = true },
@@ -872,19 +869,33 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                     }
                     ActionRow("Export this month (PDF)") {
                         pdfMonthOnly = true
+                        ExternalTask.starting()
                         savePdf.launch("SpendPulse month.pdf")
                     }
                     ActionRow("Export all payments (PDF)") {
                         pdfMonthOnly = false
+                        ExternalTask.starting()
                         savePdf.launch("SpendPulse all payments.pdf")
                     }
                     if (pdfMsg.isNotBlank()) Text(
                         pdfMsg, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp)
                     )
-                    ActionRow("Export transactions (CSV)") {
-                        vm.export { shareCsv(ctx, it) }
+                    var csvMsg by remember { mutableStateOf("") }
+                    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+                        if (uri != null) vm.exportCsv(uri) { ok ->
+                            csvMsg = if (ok) "CSV saved." else "Could not save the CSV. Please try again."
+                        }
                     }
+                    ActionRow("Export transactions (CSV)") {
+                        ExternalTask.starting()
+                        saveCsv.launch("SpendPulse transactions.csv")
+                    }
+                    if (csvMsg.isNotBlank()) Text(
+                        csvMsg, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp)
+                    )
+                    BackupSection()
                     ActionRow("Scan old messages (last 90 days)") {
                         vm.scanOldMessages(90) { n ->
                             scanMsg = when {
@@ -961,7 +972,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
 @OptIn(ExperimentalMaterial3Api::class)
 fun AddCashDialog(
     onDismiss: () -> Unit, onSave: (Double, String, Long, String?, String?) -> Unit,
-    initialAmount: String = "", initialMerchant: String = ""
+    initialAmount: String = "", initialMerchant: String = "", initialAt: Long? = null
 ) {
     var amt by remember { mutableStateOf(initialAmount) }
     var who by remember { mutableStateOf(initialMerchant) }
@@ -972,7 +983,7 @@ fun AddCashDialog(
     val cats by CategoryStore.all.collectAsState()
     // Cash is usually entered after the fact, so the date has to be editable.
     val now = remember { System.currentTimeMillis() }
-    var at by remember { mutableLongStateOf(now) }
+    var at by remember { mutableLongStateOf(initialAt ?: now) }
     var picking by remember { mutableStateOf(false) }
     val dayLabel = remember(at) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) }
     val yesterday = now - 24L * 60 * 60 * 1000

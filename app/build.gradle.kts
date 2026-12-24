@@ -90,4 +90,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     ksp("androidx.room:room-compiler:2.6.1")
     testImplementation("junit:junit:4.13.2")
+    // The real JSON library: the one in android.jar is an empty stub on a PC.
+    testImplementation("org.json:json:20240303")
 }

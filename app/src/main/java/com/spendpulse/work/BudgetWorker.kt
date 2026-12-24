@@ -23,17 +23,18 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
- * A budget you only find out about by opening the app is not much of a budget. This runs
- * once a day and says something when a category crosses 80% and again when it goes over,
- * at most once each per month per category so it never nags.
+ * A budget you only find out about by opening the app is not much of a budget. Says something
+ * when a category crosses 80% and again when it goes over, at most once each per month per
+ * category so it never nags. Run after every new payment, and once a day as a safety net.
  */
-class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+object BudgetAlerts {
+    private const val CHANNEL = "budgets"
 
-    override suspend fun doWork(): Result {
+    suspend fun check(ctx: Context) {
         try {
-            val db = AppDatabase.get(applicationContext)
+            val db = AppDatabase.get(ctx)
             val budgets = db.budgetDao().all().first()
-            if (budgets.isEmpty()) return Result.success()
+            if (budgets.isEmpty()) return
 
             val monthStart = Calendar.getInstance().apply {
                 set(Calendar.DAY_OF_MONTH, 1)
@@ -50,7 +51,7 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 .groupBy { subBudgetKey(it.category, it.subCategory!!) }
                 .mapValues { (_, l) -> l.sumOf { it.amountPaise } }
 
-            val marks = applicationContext.getSharedPreferences("budget_alerts", Context.MODE_PRIVATE)
+            val marks = ctx.getSharedPreferences("budget_alerts", Context.MODE_PRIVATE)
             val monthKey = Calendar.getInstance().let { "${it.get(Calendar.YEAR)}-${it.get(Calendar.MONTH)}" }
 
             for (b in budgets) {
@@ -69,19 +70,19 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
                 val name = if (b.category == "Total") "this month" else b.category.replace("$SUB_BUDGET", " \u00b7 ")
                 notify(
-                    id = key.hashCode(),
+                    ctx, id = key.hashCode(),
                     title = if (stage == "over") "Over budget on $name" else "80% of your $name budget",
-                    body = rupees(used) + " of " + rupees(b.limitPaise)
+                    body = rupees(used) + " of " + rupees(b.limitPaise),
+                    percent = (share * 100).toInt().coerceAtMost(100)
                 )
             }
-            return Result.success()
+            return
         } catch (_: Throwable) {
-            return Result.success()   // a missed alert must never retry-loop in the background
+            // a missed alert must never break anything
         }
     }
 
-    private fun notify(id: Int, title: String, body: String) {
-        val ctx = applicationContext
+    private fun notify(ctx: Context, id: Int, title: String, body: String, percent: Int) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -98,13 +99,22 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 .setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_dark))
                 .setContentTitle(title)
                 .setContentText(body)
+                // A bar shows how much of the budget is gone without reading the figures.
+                .setProgress(100, percent, false)
                 .setAutoCancel(true)
                 .build()
         )
     }
+}
+
+class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+
+    override suspend fun doWork(): Result {
+        BudgetAlerts.check(applicationContext)
+        return Result.success()   // a missed alert must never retry-loop in the background
+    }
 
     companion object {
-        private const val CHANNEL = "budgets"
         private const val WORK = "budget-check"
 
         /** Safe to call on every launch: the existing schedule is kept. */

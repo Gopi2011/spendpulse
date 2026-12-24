@@ -69,6 +69,8 @@ class SpendApp : Application() {
         // Loaded here, not in the activity: an SMS can arrive with no screen open, and the
         // receiver must already know which payees are the user's own accounts.
         try { com.spendpulse.data.OwnAccounts.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.DeletedTxns.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.ReviewInbox.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.CategoryStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.MoneyPlan.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.NotDuplicates.load(this) } catch (_: Throwable) {}
@@ -114,8 +116,16 @@ class SpendApp : Application() {
                 .setContentIntent(open).setAutoCancel(true).build()
             NotificationManagerCompat.from(this).notify(t.id.toInt(), n)
             salaryNudge(t)
+            checkBudgets()
         } catch (_: Throwable) {
         }
+    }
+
+    /** Says so as soon as a payment crosses a budget, without waiting for the daily check. */
+    fun checkBudgets() {
+        Thread {
+            try { kotlinx.coroutines.runBlocking { com.spendpulse.work.BudgetAlerts.check(this@SpendApp) } } catch (_: Throwable) {}
+        }.apply { isDaemon = true }.start()
     }
 
     /**

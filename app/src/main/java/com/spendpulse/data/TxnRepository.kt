@@ -35,6 +35,8 @@ class TxnRepository(
         const val STATEMENT_WINDOW_MS = 36L * 60 * 60 * 1000L
         /** Your money leaving one of your accounts and landing in another. */
         const val TRANSFER_WINDOW_MS = 15L * 60 * 1000L
+        /** A card with a purchase this recently is one whose spending is being tracked. */
+        const val CARD_WINDOW_MS = 60L * 24 * 60 * 60 * 1000
     }
 
     data class ImportResult(val added: Int, val alreadyKnown: Int, val unreadable: Int)
@@ -78,9 +80,15 @@ class TxnRepository(
     ): Boolean {
         if (smsId != null && dao.bySmsId(smsId) != null) return false
         val window = dao.candidates(p.amountPaise, p.isDebit, now - WINDOW_MS, now + WINDOW_MS)
-        val existing = p.utr?.let { dao.byUtr(it) }
+            // Two different references are two different payments, however alike they look.
+            .filter { it.utr == null || p.utr == null || it.utr == p.utr }
+        val existing = p.utr?.let { dao.byUtr(it, p.isDebit) }
             // The usual case: the SMS and the UPI-app alert for one payment, each a different source.
-            ?: window.firstOrNull { it.source != source && it.source != Source.MANUAL && it.source != Source.EMI }
+            ?: window.firstOrNull {
+                it.source != source && it.source != Source.MANUAL && it.source != Source.EMI &&
+                    // Minutes apart and plainly naming two payees: two payments.
+                    (kotlin.math.abs(it.timestamp - now) <= SAME_SOURCE_MS || !differentPayees(it, p))
+            }
             // The same payment re-announced by a second app (both notifications, so the same
             // source): accept it only when it is the same payee and lands within a minute or two.
             ?: window.firstOrNull {
@@ -89,6 +97,10 @@ class TxnRepository(
             }
 
         if (existing != null) {
+            // Merged although the two alerts name different payees: the user may know better.
+            if (source != Source.IMPORT && existing.source != source && differentPayees(existing, p)) {
+                ReviewInbox.add(p, source, now, ReviewInbox.MERGED)
+            }
             dao.update(
                 existing.copy(
                     account = existing.account ?: p.account,
@@ -103,6 +115,8 @@ class TxnRepository(
             )
             return false
         }
+        // Scanning old messages must not bring back what the user deleted.
+        if (source == Source.IMPORT && DeletedTxns.matches(p.amountPaise, p.isDebit, p.utr, smsId, now, WINDOW_MS)) return false
         // A category and note the user picked when they scanned this payee's QR to pay.
         val pending = if (source != Source.IMPORT) PendingLabels.take(p.vpa) else null
         val fresh = Txn(
@@ -115,6 +129,10 @@ class TxnRepository(
         // A payee the user has said is their own account never counts as spending; and the bank's
         // own monthly EMI auto-debit is left out, since the instalment is already in the ledger.
         val t = when {
+            // The card company acknowledging a bill payment is not income. The bank's debit is
+            // left out only when the card's purchases are being tracked, else nothing counts it.
+            p.cardBill && (!p.isDebit || dao.cardSpends(now - CARD_WINDOW_MS) > 0) ->
+                fresh.copy(excluded = true, note = "Credit card bill payment")
             OwnAccounts.isOwn(fresh) || p.selfTransfer ->
                 fresh.copy(excluded = true, note = "Transfer between your own accounts")
             matchesRunningEmi(p, now) ->
@@ -135,23 +153,29 @@ class TxnRepository(
     suspend fun importStatement(rows: List<StatementRow>): ImportResult = ingestLock.withLock {
         var added = 0
         var known = 0
+        // One saved payment can answer for one row only: two identical rows are two payments.
+        val used = mutableSetOf<Long>()
         for (r in rows) {
-            val match = r.reference?.let { dao.byUtr(it) }
+            val match = r.reference?.let { dao.byUtr(it, r.isDebit) }
                 ?: dao.candidates(
                     r.amountPaise, r.isDebit,
                     r.timestamp - STATEMENT_WINDOW_MS, r.timestamp + STATEMENT_WINDOW_MS
-                ).firstOrNull()
+                ).filter { it.id !in used && (it.utr == null || r.reference == null || it.utr == r.reference) }
+                    .minByOrNull { kotlin.math.abs(it.timestamp - r.timestamp) }
             if (match != null) {
+                used.add(match.id)
                 // The statement often knows the reference when the SMS did not.
                 if (match.utr == null && r.reference != null) dao.fillUtr(match.id, r.reference)
                 known++
                 continue
             }
-            dao.insert(
-                Txn(
-                    amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = r.description,
-                    utr = r.reference, timestamp = r.timestamp,
-                    category = chooseCategory(r.description, null), source = Source.IMPORT
+            used.add(
+                dao.insert(
+                    Txn(
+                        amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = r.description,
+                        utr = r.reference, timestamp = r.timestamp,
+                        category = chooseCategory(r.description, null), source = Source.IMPORT
+                    )
                 )
             )
             added++
@@ -174,13 +198,21 @@ class TxnRepository(
         val opposite = dao.candidates(
             t.amountPaise, !t.isDebit,
             t.timestamp - TRANSFER_WINDOW_MS, t.timestamp + TRANSFER_WINDOW_MS
-        ).firstOrNull { it.id != t.id && !it.excluded && it.account != t.account }
+        ).filter { it.id != t.id && !it.excluded && it.account != t.account && it.amountPaise == t.amountPaise }
+            .let { list ->
+                // Both banks quote the same reference for one transfer. Failing that, pair only when
+                // the references do not disagree and neither side is a shop we recognise.
+                list.firstOrNull { t.utr != null && it.utr == t.utr }
+                    ?: list.firstOrNull { (t.utr == null || it.utr == null) && !isShop(t) && !isShop(it) }
+            }
             ?: return
         for (x in listOf(t, opposite)) {
             dao.setExcluded(x.id, true)
             if (x.note.isBlank()) dao.setNote(x.id, "Transfer between your own accounts")
         }
     }
+
+    private fun isShop(t: Txn) = Categorizer.categorize(t.merchant) != "Other"
 
     suspend fun addCash(
         amountPaise: Long, merchant: String, whenMillis: Long = System.currentTimeMillis(),
@@ -193,6 +225,38 @@ class TxnRepository(
                 timestamp = whenMillis,
                 category = category ?: Categorizer.categorize(m, ruleMap()), subCategory = subCategory,
                 source = Source.MANUAL
+            )
+        )
+    }
+
+    /** The user says a listed message was a payment: saved as it stands, with no duplicate check. */
+    suspend fun addReviewed(item: ReviewItem) = ingestLock.withLock {
+        val id = dao.insert(
+            Txn(
+                amountPaise = item.paise, isDebit = item.isDebit, merchant = item.merchant,
+                account = item.account, utr = item.utr, timestamp = item.at,
+                category = chooseCategory(item.merchant, null), source = item.source, bank = item.bank
+            )
+        )
+        ReviewInbox.remove(item.id)
+        id
+    }
+
+    /**
+     * Corrects what was misread. The original facts are remembered as deleted, so reading the
+     * old message again does not add the wrong version back.
+     */
+    suspend fun edit(t: Txn, amountPaise: Long, isDebit: Boolean, whenMillis: Long) {
+        val now = dao.byId(t.id) ?: return
+        val amountChanged = amountPaise != now.amountPaise
+        if (!amountChanged && isDebit == now.isDebit && whenMillis == now.timestamp) return
+        if (now.smsId == null && (now.source == Source.SMS || now.source == Source.NOTIFICATION)) DeletedTxns.add(now)
+        dao.update(
+            now.copy(
+                amountPaise = amountPaise, isDebit = isDebit, timestamp = whenMillis,
+                // A new amount replaces any split of the old one.
+                originalPaise = if (amountChanged) null else now.originalPaise,
+                splitWays = if (amountChanged) 0 else now.splitWays
             )
         )
     }
@@ -271,8 +335,23 @@ class TxnRepository(
         return false
     }
 
+    /** Both sides name a readable payee and share no word. A handle, a number or "Unknown" proves nothing. */
+    private fun differentPayees(t: Txn, p: ParsedTxn): Boolean {
+        if (t.vpa != null && p.vpa != null) return !t.vpa.equals(p.vpa, ignoreCase = true)
+        fun words(name: String): Set<String>? {
+            if (name.equals("Unknown", ignoreCase = true) || name.contains('@') || name.any { it.isDigit() }) return null
+            return name.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 3 }.toSet().ifEmpty { null }
+        }
+        val a = words(t.merchant) ?: return false
+        val b = words(p.merchant) ?: return false
+        return a.none { x -> b.any { y -> x.startsWith(y) || y.startsWith(x) } }
+    }
+
     /** Deletes one payment outright — for a stray duplicate the user wants gone, not just hidden. */
-    suspend fun delete(t: Txn) = dao.delete(t)
+    suspend fun delete(t: Txn) {
+        dao.delete(t)
+        if (t.source != Source.MANUAL && t.source != Source.EMI) DeletedTxns.add(t)
+    }
 
     suspend fun bySmsId(id: Long): Txn? = dao.bySmsId(id)
 
@@ -328,7 +407,8 @@ class TxnRepository(
 
     /** The bank's own monthly EMI auto-debit, so it isn't counted on top of the instalment we made. */
     private fun matchesRunningEmi(p: ParsedTxn, now: Long): Boolean {
-        if (!p.isDebit) return false
+        // The same figure alone is not enough: an ordinary shop bill can equal the instalment.
+        if (!p.isDebit || !p.emiLike) return false
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
         val y = cal.get(java.util.Calendar.YEAR); val mo = cal.get(java.util.Calendar.MONTH)
         return EmiPlan.all.value.any { e ->
@@ -387,13 +467,13 @@ class TxnRepository(
     suspend fun exportCsv(): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
-        val sb = StringBuilder("date,merchant,category,type,amount_inr,account,source,excluded\n")
+        val sb = StringBuilder("date,merchant,category,type,amount_inr,account,source,excluded,note\n")
         dao.allOnce().forEach {
             sb.append(
                 listOf(
-                    fmt.format(Date(it.timestamp)), q(it.merchant), it.category,
+                    fmt.format(Date(it.timestamp)), q(it.merchant), q(it.category),
                     if (it.isDebit) "debit" else "credit", "%.2f".format(it.amountPaise / 100.0),
-                    it.account ?: "", it.source.name, it.excluded.toString()
+                    it.account ?: "", it.source.name, it.excluded.toString(), q(it.note)
                 ).joinToString(",")
             ).append('\n')
         }

@@ -28,6 +28,12 @@ object StatementCsv {
     private val amountNames = listOf("amount", "transaction amount", "amt")
     private val refNames = listOf("ref no", "ref no.", "reference", "reference no", "chq/ref no", "chq./ref.no.", "utr", "transaction id")
 
+    /** A column that only says which way the money went. */
+    private val directionNames = setOf(
+        "dr/cr", "cr/dr", "dr / cr", "cr / dr", "dr|cr", "drcr", "crdr", "type", "txn type",
+        "transaction type", "debit/credit", "credit/debit"
+    )
+
     /** Splits one CSV line, honouring double quotes around fields that contain commas. */
     fun splitLine(line: String): List<String> {
         val out = ArrayList<String>()
@@ -113,8 +119,11 @@ object StatementCsv {
 
         val iDate = indexOf(header, dateNames)
         val iDesc = indexOf(header, descNames)
-        val iDebit = indexOf(header, debitNames)
-        val iCredit = indexOf(header, creditNames)
+        val iType = header.indexOfFirst { it.lowercase().trim().trim('"').trimEnd('.') in directionNames }
+        // "Dr/Cr" starts with "dr", so it must not be mistaken for the debit column.
+        val money = header.mapIndexed { i, h -> if (i == iType) "" else h }
+        val iDebit = indexOf(money, debitNames)
+        val iCredit = indexOf(money, creditNames)
         val iAmount = indexOf(header, amountNames)
         val iRef = indexOf(header, refNames)
 
@@ -135,7 +144,12 @@ object StatementCsv {
                     val raw = c.getOrNull(iAmount).orEmpty()
                     val negative = raw.contains('-') || raw.contains('(') ||
                         Regex("(?i)\\bdr\\b").containsMatchIn(raw)
-                    plain to negative
+                    val way = c.getOrNull(iType).orEmpty().trim().lowercase()
+                    plain to when {
+                        way.startsWith("d") -> true
+                        way.startsWith("c") -> false
+                        else -> negative
+                    }
                 }
                 else -> continue
             }

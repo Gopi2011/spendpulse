@@ -7,6 +7,7 @@ import android.provider.Telephony
 import com.spendpulse.SpendApp
 import com.spendpulse.data.DueStore
 import com.spendpulse.data.EmiFetcher
+import com.spendpulse.data.ReviewInbox
 import com.spendpulse.data.Source
 import com.spendpulse.parser.EmiAlertParser
 import com.spendpulse.parser.SubAlertParser
@@ -37,7 +38,14 @@ class SmsReceiver : BroadcastReceiver() {
                 if (plan.upcoming) return
             }
         }
-        val parsed = TxnParser.parse(body, sender) ?: return
+        val parsed = TxnParser.parse(body, sender)
+        if (parsed == null) {
+            TxnParser.skipped(body, sender)?.let {
+                ReviewInbox.load(context)
+                ReviewInbox.add(it, Source.SMS, System.currentTimeMillis(), ReviewInbox.SKIPPED)
+            }
+            return
+        }
 
         val pending = goAsync()
         val repo = (context.applicationContext as SpendApp).repo

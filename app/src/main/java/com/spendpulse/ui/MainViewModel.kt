@@ -307,7 +307,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun nextMonth() { if (offset.value < 0) offset.value += 1 }
 
     fun addCash(rupees: Double, merchant: String, whenMillis: Long, category: String? = null, subCategory: String? = null) =
-        viewModelScope.launch { repo.addCash((rupees * 100).toLong(), merchant, whenMillis, category, subCategory) }
+        viewModelScope.launch {
+            repo.addCash(Math.round(rupees * 100), merchant, whenMillis, category, subCategory)
+            getApplication<SpendApp>().checkBudgets()
+        }
 
     /** EMIs the user is running, for the Home card. */
     val emis = com.spendpulse.data.EmiPlan.all
@@ -329,12 +332,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setNote(t: Txn, note: String) = viewModelScope.launch { repo.setNote(t, note) }
     fun split(t: Txn, ways: Int) = viewModelScope.launch { repo.split(t, ways) }
     fun unsplit(t: Txn) = viewModelScope.launch { repo.unsplit(t) }
-    fun setBudget(cat: String, rupees: Double) = viewModelScope.launch { repo.setBudget(cat, (rupees * 100).toLong()) }
+    fun setBudget(cat: String, rupees: Double) = viewModelScope.launch { repo.setBudget(cat, Math.round(rupees * 100)) }
     fun clearBudget(cat: String) = viewModelScope.launch { repo.clearBudget(cat) }
     fun scanOldMessages(days: Int, onDone: (Int) -> Unit) = viewModelScope.launch {
         onDone(SmsImporter.run(getApplication(), repo, System.currentTimeMillis() - days * 86_400_000L))
     }
-    fun export(onReady: (String) -> Unit) = viewModelScope.launch { onReady(repo.exportCsv()) }
+    fun exportCsv(uri: android.net.Uri, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+        val app = getApplication<android.app.Application>()
+        onDone(withContext(Dispatchers.IO) {
+            try {
+                val bytes = repo.exportCsv().toByteArray()
+                app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); true } ?: false
+            } catch (_: Exception) { false }
+        })
+    }
+    fun editEntry(t: Txn, paise: Long, isDebit: Boolean, at: Long) = viewModelScope.launch {
+        repo.edit(t, paise, isDebit, at)
+        getApplication<SpendApp>().checkBudgets()
+    }
+    fun addReviewed(item: com.spendpulse.data.ReviewItem) = viewModelScope.launch {
+        repo.addReviewed(item)
+        getApplication<SpendApp>().checkBudgets()
+    }
 
     /** Writes the PDF report to the place the person picked: the month on screen, or everything. */
     fun exportPdf(uri: android.net.Uri, monthOnly: Boolean, onDone: (Boolean) -> Unit) = viewModelScope.launch {

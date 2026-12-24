@@ -109,7 +109,10 @@ object Categorizer {
     /** User-learned rules (merchant -> category) take priority; load from DB in a later phase. */
     fun categorize(merchant: String, userRules: Map<String, String> = emptyMap()): String {
         val m = merchant.lowercase()
-        userRules.entries.firstOrNull { m.contains(it.key.lowercase()) }?.let { return it.value }
+        // Whole words only: a rule for "om" must not catch "Zomato". The longest rule wins.
+        userRules.entries.sortedByDescending { it.key.length }.firstOrNull {
+            Regex("(?<![a-z0-9])" + Regex.escape(it.key.lowercase()) + "(?![a-z0-9])").containsMatchIn(m)
+        }?.let { return it.value }
         return keywordCategory(merchant)
     }
 }

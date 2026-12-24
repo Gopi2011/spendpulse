@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.spendpulse.SpendApp
+import com.spendpulse.data.ReviewInbox
 import com.spendpulse.data.Source
 import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ class SpendNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName !in TxnParser.appPackages) return
+        if (sbn.packageName !in TxnParser.appPackages) return   // nothing else is looked at
         // The bundle header that repeats the lines of the notifications beneath it.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = sbn.notification.extras
@@ -35,7 +36,15 @@ class SpendNotificationListener : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_TITLE),
             extras.getCharSequence(Notification.EXTRA_TEXT)
         ).joinToString(". ")
-        val parsed = TxnParser.parse(text) ?: return
+        if (!TxnParser.readsNotification(sbn.packageName, text)) return
+        val parsed = TxnParser.parse(text)
+        if (parsed == null) {
+            TxnParser.skipped(text)?.let {
+                ReviewInbox.load(applicationContext)
+                ReviewInbox.add(it, Source.NOTIFICATION, System.currentTimeMillis(), ReviewInbox.SKIPPED)
+            }
+            return
+        }
         // Payment apps re-post one notification as it changes ("Paying...", "Paid"). Same
         // notification, same words, inside a minute: it is the one payment already counted.
         if (postedBefore(sbn.key, text)) return

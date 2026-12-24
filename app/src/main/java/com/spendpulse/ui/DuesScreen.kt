@@ -160,7 +160,10 @@ fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: Long?, onSeeAll: () ->
     if (all.isEmpty()) {
         PastelCard(Pastel.LILAC, Modifier.fillMaxWidth(), onClick = onSeeAll) {
             Text("EMIs and subscriptions", style = MaterialTheme.typography.titleSmall)
-            Text("Track what is due and get reminded \u2192", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Track what is due and get reminded", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                ArrowMark(size = 26.dp)
+            }
         }
         return
     }

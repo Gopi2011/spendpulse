@@ -12,6 +12,23 @@ class Converters {
     @TypeConverter fun toInstrument(s: String): Instrument = Instrument.valueOf(s)
 }
 
+/** Whole-table reads and writes, used only by backup and restore. */
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM transactions") suspend fun txns(): List<Txn>
+    @Query("SELECT * FROM category_rules") suspend fun rules(): List<CategoryRule>
+    @Query("SELECT * FROM budgets") suspend fun budgets(): List<Budget>
+    @Query("SELECT * FROM person_labels") suspend fun people(): List<PersonLabel>
+    @Query("DELETE FROM transactions") suspend fun clearTxns()
+    @Query("DELETE FROM category_rules") suspend fun clearRules()
+    @Query("DELETE FROM budgets") suspend fun clearBudgets()
+    @Query("DELETE FROM person_labels") suspend fun clearPeople()
+    @Insert suspend fun addTxns(rows: List<Txn>)
+    @Insert suspend fun addRules(rows: List<CategoryRule>)
+    @Insert suspend fun addBudgets(rows: List<Budget>)
+    @Insert suspend fun addPeople(rows: List<PersonLabel>)
+}
+
 /**
  * Schema history. Versions 1-5 were never released, so they are still allowed to wipe.
  * **Version 6 onwards must migrate.** Bumping the version without adding a Migration below
@@ -31,6 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ruleDao(): RuleDao
     abstract fun budgetDao(): BudgetDao
     abstract fun personDao(): PersonDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         /** Add new migrations here and never remove one. */

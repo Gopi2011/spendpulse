@@ -44,7 +44,7 @@ fun ActionRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        Text("\u2192", fontWeight = FontWeight.Bold)
+        ArrowMark()
     }
 }
 

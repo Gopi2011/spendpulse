@@ -76,7 +76,10 @@ fun BankChargesCard(vm: MainViewModel, onSeeAll: () -> Unit) {
             }
         }
         chargeTip(byKind.first().first)?.let { Text("\uD83D\uDCA1 $it", style = MaterialTheme.typography.bodySmall) }
-        Text("See all bank charges \u2192", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("See all bank charges", Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleSmall)
+            ArrowMark(size = 26.dp)
+        }
     }
 }
 

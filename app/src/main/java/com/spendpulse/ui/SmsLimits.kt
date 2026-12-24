@@ -60,7 +60,7 @@ fun SmsLimitsGroup(vm: MainViewModel) {
                 },
                 Modifier.weight(1f), style = MaterialTheme.typography.titleSmall
             )
-            Text("\u2192", Modifier.graphicsLayer { rotationZ = turn }, fontWeight = FontWeight.Bold)
+            ArrowMark(turn = turn)
         }
         AnimatedVisibility(
             open,

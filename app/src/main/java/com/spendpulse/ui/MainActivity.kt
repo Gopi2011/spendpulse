@@ -128,6 +128,8 @@ class MainActivity : FragmentActivity() {
     /** The Quick Settings tile opens the app straight to Add cash. */
     private fun handleQuickAdd(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_QUICK_ADD, false) == true) {
+            // Removed so that turning the phone does not open the sheet again.
+            intent.removeExtra(EXTRA_QUICK_ADD)
             com.spendpulse.ui.QuickAddBus.openCash.value = true
         }
     }
@@ -223,7 +225,8 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (!::lock.isInitialized) return          // the crash screen is showing
-        if (lock.hasPin && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > LOCK_AFTER_MS) locked = true
+        val grace = if (ExternalTask.consume()) ExternalTask.GRACE_MS else LOCK_AFTER_MS
+        if (lock.hasPin && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > grace) locked = true
         // Some phones silently unbind the listener; ask the system to reconnect it.
         try {
             NotificationListenerService.requestRebind(ComponentName(this, SpendNotificationListener::class.java))

@@ -25,6 +25,19 @@ class AppLock(ctx: Context) {
         get() = p.getString("biokind", null)
         set(v) { p.edit().putString("biokind", v).apply() }
 
+    /** Kept on disk, so closing the app does not skip the wait. */
+    val blockedUntil: Long get() = p.getLong("blocked", 0L)
+
+    /** Counts a wrong PIN. True when that was one too many and the wait has started. */
+    fun recordFailure(): Boolean {
+        val fails = p.getInt("fails", 0) + 1
+        if (fails < MAX_FAILS) { p.edit().putInt("fails", fails).apply(); return false }
+        p.edit().putInt("fails", 0).putLong("blocked", System.currentTimeMillis() + WAIT_MS).apply()
+        return true
+    }
+
+    fun clearFailures() { p.edit().remove("fails").remove("blocked").apply() }
+
     fun setPin(pin: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         p.edit()
@@ -49,5 +62,7 @@ class AppLock(ctx: Context) {
         const val PIN_LENGTH = 4
         /** What every PIN made before the change is, so those people can still unlock. */
         const val LEGACY_PIN_LENGTH = 6
+        const val MAX_FAILS = 5
+        const val WAIT_MS = 30_000L
     }
 }

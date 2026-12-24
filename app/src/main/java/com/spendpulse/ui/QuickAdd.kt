@@ -80,6 +80,7 @@ fun rememberVoiceAdd(onResult: (QuickAdd) -> Unit): () -> Unit {
             val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the amount and where, e.g. \u201c120 auto\u201d")
+            ExternalTask.starting()
             launcher.launch(i)
         } catch (_: Throwable) {
             Toast.makeText(ctx, "Voice input isn't available on this phone", Toast.LENGTH_SHORT).show()
@@ -106,7 +107,7 @@ fun rememberBillScan(onResult: (BillGuess) -> Unit): () -> Unit {
             Toast.makeText(ctx, "Bill reading isn't available on this phone", Toast.LENGTH_SHORT).show()
         }
     }
-    return { try { launcher.launch(null) } catch (_: Throwable) {} }
+    return { try { ExternalTask.starting(); launcher.launch(null) } catch (_: Throwable) {} }
 }
 
 /** Opens Google's QR scanner (its own UI, no camera permission) and returns a UPI payee. */
@@ -114,6 +115,7 @@ fun scanUpi(ctx: Context, onResult: (UpiTarget) -> Unit) {
     try {
         val options = GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        ExternalTask.starting()
         GmsBarcodeScanning.getClient(ctx, options).startScan()
             .addOnSuccessListener { bc ->
                 val target = bc.rawValue?.let { QuickAddParser.parseUpiQr(it) }
@@ -300,11 +302,16 @@ private fun AppIcon(pkg: String) {
 fun QuickFan(open: Boolean, vm: MainViewModel, onDismiss: () -> Unit, onManual: () -> Unit) {
     val ctx = LocalContext.current
     // A voice phrase or a scanned bill opens the Add cash sheet already filled in.
-    var prefill by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var prefill by remember { mutableStateOf<Triple<String, String, Long?>?>(null) }
     var payTarget by remember { mutableStateOf<UpiTarget?>(null) }
     // Kept outside the fan, so the result still arrives after the fan has closed.
-    val voice = rememberVoiceAdd { q -> prefill = (q.amountPaise / 100).toString() to q.merchant }
-    val bill = rememberBillScan { b -> prefill = (b.amountPaise?.let { (it / 100).toString() } ?: "") to (b.merchant ?: "") }
+    val voice = rememberVoiceAdd { q -> prefill = Triple(paiseToInput(q.amountPaise), q.merchant, null) }
+    val bill = rememberBillScan { b ->
+        // The bill's own date, unless it was plainly misread: not in the future, not over a year old.
+        val now = System.currentTimeMillis()
+        val date = b.dateMillis?.takeIf { it <= now + 86_400_000L && it >= now - 366L * 86_400_000L }
+        prefill = Triple(b.amountPaise?.let { paiseToInput(it) } ?: "", b.merchant ?: "", date)
+    }
     fun pick(action: () -> Unit) { onDismiss(); action() }
 
     BackHandler(enabled = open) { onDismiss() }
@@ -329,8 +336,8 @@ fun QuickFan(open: Boolean, vm: MainViewModel, onDismiss: () -> Unit, onManual: 
             }
         }
     }
-    prefill?.let { (amt, who) ->
-        AddCashDialog({ prefill = null }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); prefill = null }, amt, who)
+    prefill?.let { (amt, who, day) ->
+        AddCashDialog({ prefill = null }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); prefill = null }, amt, who, day)
     }
     payTarget?.let { t -> ScanPayDialog(t) { payTarget = null } }
 }

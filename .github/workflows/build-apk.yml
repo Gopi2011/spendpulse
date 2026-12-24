@@ -40,6 +40,10 @@ jobs:
             echo "::warning::No signing key secret, so this build cannot update an installed app."
           fi
 
+      # A failing test stops the build here, so a broken parser is never published.
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
       # The release build strips unused code, which makes the file several times smaller.
       - name: Build APK
         env:

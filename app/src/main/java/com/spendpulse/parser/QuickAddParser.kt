@@ -44,7 +44,7 @@ object QuickAddParser {
         val words = Regex("[a-z]+").findAll(rest).map { it.value }.filter { it !in fillers }.toList()
         val merchant = if (words.isEmpty()) "Cash"
             else words.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        return QuickAdd((amount * 100).toLong(), merchant, Categorizer.categorize(merchant))
+        return QuickAdd(Math.round(amount * 100), merchant, Categorizer.categorize(merchant))
     }
 
     // ─────────────── UPI QR: upi://pay?pa=...&pn=...&am=... ───────────────
@@ -66,7 +66,7 @@ object QuickAddParser {
         if (!pa.contains('@') || pa.length < 3) return null
         val am = params["am"]?.toDoubleOrNull()?.takeIf { it > 0 }
         val pn = params["pn"]?.trim()?.takeIf { it.isNotEmpty() }
-        return UpiTarget(pa, pn, am?.let { (it * 100).toLong() }, rawParams)
+        return UpiTarget(pa, pn, am?.let { Math.round(it * 100) }, rawParams)
     }
 
     /**
@@ -130,6 +130,6 @@ object QuickAddParser {
             } else null
         }
 
-        return BillGuess(amount?.let { (it * 100).toLong() }, shop, dm)
+        return BillGuess(amount?.let { Math.round(it * 100) }, shop, dm)
     }
 }

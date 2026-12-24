@@ -16,13 +16,17 @@ interface TxnDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): Txn?
 
-    @Query("SELECT * FROM transactions WHERE utr = :utr LIMIT 1")
-    suspend fun byUtr(utr: String): Txn?
+    /** Both legs of a transfer, and a reversal, carry one reference, so the direction matters. */
+    @Query("SELECT * FROM transactions WHERE utr = :utr AND isDebit = :debit LIMIT 1")
+    suspend fun byUtr(utr: String, debit: Boolean): Txn?
 
     @Query("""SELECT * FROM transactions
-              WHERE amountPaise = :amt AND isDebit = :debit
+              WHERE (amountPaise = :amt OR originalPaise = :amt) AND isDebit = :debit
               AND timestamp BETWEEN :from AND :to""")
     suspend fun candidates(amt: Long, debit: Boolean, from: Long, to: Long): List<Txn>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE instrument = 'CREDIT_CARD' AND isDebit = 1 AND excluded = 0 AND timestamp >= :from")
+    suspend fun cardSpends(from: Long): Int
 
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun all(): Flow<List<Txn>>

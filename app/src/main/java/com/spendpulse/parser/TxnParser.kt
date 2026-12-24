@@ -13,7 +13,11 @@ data class ParsedTxn(
     val bank: String? = null,
     val instrument: Instrument = Instrument.ACCOUNT,
     /** The wording says it is a transfer between the user's own accounts. */
-    val selfTransfer: Boolean = false
+    val selfTransfer: Boolean = false,
+    /** The wording reads like a loan instalment or an auto-debit, not an ordinary purchase. */
+    val emiLike: Boolean = false,
+    /** Paying off a credit card, or the card company saying it received that money. */
+    val cardBill: Boolean = false
 )
 
 object TxnParser {
@@ -23,8 +27,18 @@ object TxnParser {
         "com.google.android.apps.nbu.paisa.user", // GPay
         "com.phonepe.app",
         "net.one97.paytm",
-        "com.dreamplug.androidapp"                // CRED
+        "com.dreamplug.androidapp",               // CRED
+        "in.org.npci.upiapp",                     // BHIM
+        "in.amazon.mShop.android.shopping",       // Amazon Pay
+        "com.naviapp",                            // Navi
+        "money.super.payments"                    // super.money
     )
+    const val AMAZON = "in.amazon.mShop.android.shopping"
+    private val amazonPayRx = Regex("""\bamazon\s*pay\b|\bupi\b""", RegexOption.IGNORE_CASE)
+
+    /** The shopping app also posts order and offer alerts; only its payment alerts are read. */
+    fun readsNotification(pkg: String, text: String) =
+        pkg in appPackages && (pkg != AMAZON || amazonPayRx.containsMatchIn(text))
 
     private val amountRx = Regex("""(?:INR|Rs\.?|₹)\s?([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
 
@@ -274,15 +288,101 @@ object TxnParser {
 
     fun chargeKindOf(text: String): String? = chargeKinds.firstOrNull { it.first.containsMatchIn(text) }?.second
 
-    fun parse(text: String, sender: String? = null): ParsedTxn? {
-        if (text.contains("OTP", ignoreCase = true)) return null
-        val amount = (amountRx.find(text) ?: bareAmountRx.find(text))
+    /** "Never share your OTP" is a footer on real debit alerts, not a sign the message carries one. */
+    private val otpWarningRx = Regex(
+        """\b(?:never|do\s*not|don['\u2019]?t)\s+(?:share|disclose)\b[^.!]*|\bnever\s+(?:asks?|calls?)\b[^.!]*""",
+        RegexOption.IGNORE_CASE
+    )
+    /** A whole word only: "DOTPE" is a shop. */
+    private val otpRx = Regex("""\b(?:OTP|one[\s-]?time\s+password)\b""", RegexOption.IGNORE_CASE)
+
+    private fun carriesOtp(text: String): Boolean {
+        val body = if (completedRx.containsMatchIn(text)) otpWarningRx.replace(text, " ") else text
+        return otpRx.containsMatchIn(body)
+    }
+
+    private val failedRx = Regex("""\b(?:failed|declined|unsuccessful|could\s+not\s+be\s+(?:processed|completed))\b""", RegexOption.IGNORE_CASE)
+    private val ifFailedRx = Regex("""\bif\b[^.!]*?\b(?:failed|declined|unsuccessful)\b""", RegexOption.IGNORE_CASE)
+    /** Money actually coming back, as opposed to "will be refunded". */
+    private val returnedRx = Regex("""(?<!\bbe\s)\b(?:credited|refunded|reversed)\b""", RegexOption.IGNORE_CASE)
+    /** Wording that asks for, or announces, a payment that has not happened yet. */
+    private val reminderRx = Regex(
+        """\b(?:is|are)\s+(?:over)?due\b|\bdue\s+(?:on|by|date)\b|\b(?:please|pls|kindly)\s+pay\b|""" +
+            """\bpay\s+(?:now|before|by)\b|\bensure\b[^.]{0,40}\bpaid\b|\bwill\s+be\s+(?:auto[-\s]?)?(?:debited|deducted|charged)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val completedRx = Regex(
+        """(?<!\bbe\s)\b(?:debited|credited|spent|withdrawn|deducted|sent|transferred|trf)\b|\bpurchase\s+of\b|\bdr\.?\s+from\b|""" +
+            """\b(?:you(?:'ve|\s+have)?\s+paid|paid\s+to|sent\s+to|payment\s+successful|received\s+your\s+payment)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val advertRx = Regex(
+        """\b(?:apply\s+(?:now|today)|pre-?approved|avail\s+now|click\s+(?:here|now|to)|get\s+(?:up\s?to\s+)?(?:rs\.?|inr|\u20B9)|""" +
+            """loan\s+(?:of\s+)?up\s?to|in\s+\d+\s+min(?:ute)?s)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Failed payments, reminders and adverts name an amount and a verb, but no money moved. */
+    private fun noMoneyMoved(text: String): Boolean {
+        // "If the transaction failed, call us" is help text on a payment that went through.
+        val told = ifFailedRx.replace(text, " ")
+        if (failedRx.containsMatchIn(told) && !returnedRx.containsMatchIn(text) && chargeKindOf(text) == null) return true
+        if (reminderRx.containsMatchIn(text) && !completedRx.containsMatchIn(text)) return true
+        // A real alert names the account or a reference; an advert has neither.
+        return advertRx.containsMatchIn(text) && accountOf(text) == null && !utrRx.containsMatchIn(text)
+    }
+
+    /** "Rahul paid you", "Priya has sent \u20B9200 to you": money coming in, despite "paid" and "sent". */
+    private val toYouRx = Regex(
+        """\b(?:paid|sent)\s+(?:you\b|(?:(?:\u20B9|rs\.?|inr)\s?)?[\d,]+(?:\.\d{1,2})?\s+to\s+you\b)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val payerRx = Regex("""(?:^|[.!]\s+)([A-Za-z][A-Za-z .]{1,29}?)\s+(?:has\s+)?(?:just\s+)?(?:paid|sent)\b""", RegexOption.IGNORE_CASE)
+    private val emiLikeRx = Regex(
+        """\b(?:emi|loan|nach|ecs|ach|mandate|auto[-\s]?(?:debit|pay)|instal?lment|standing\s+instruction)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val cardBillRx = Regex(
+        """credit\s*card\b[^.]{0,30}?\b(?:bill|payment)\b|\btowards\b[^.]{0,40}?\bcredit\s*card|""" +
+            """\bcc\s*(?:bill|payment)\b|\bcard\s*bill\s*payment\b|""" +
+            """\bcred\.club@|""" +
+            """\bpayment\b[^.]{0,50}?\b(?:received|credited)\b[^.]{0,30}?\bcredit\s*card""",
+        RegexOption.IGNORE_CASE
+    )
+    /** A purchase made with the card is never the paying off of it. */
+    private val purchaseRx = Regex("""\b(?:spent|purchase)\b""", RegexOption.IGNORE_CASE)
+    /** "Avl Bal Rs.12,000" is what is left, not what was paid. */
+    private val balanceLeadRx = Regex("""(?:\bbal(?:ance)?|\blimit|\blmt)\s*(?:is|of|[:\-.=])?\s*$""", RegexOption.IGNORE_CASE)
+
+    private fun paymentAmount(text: String): MatchResult? {
+        val all = amountRx.findAll(text).toList()
+        return all.firstOrNull { !balanceLeadRx.containsMatchIn(text.substring(maxOf(0, it.range.first - 25), it.range.first)) }
+            ?: all.firstOrNull()
+    }
+
+    /**
+     * A message that was skipped as failed or not yet paid. The wording test can be wrong, so
+     * the app lists these for the user to decide. Adverts and OTPs are never listed.
+     */
+    fun skipped(text: String, sender: String? = null): ParsedTxn? {
+        if (carriesOtp(text) || !noMoneyMoved(text)) return null
+        if (advertRx.containsMatchIn(text)) return null
+        return read(text, sender)
+    }
+
+    fun parse(text: String, sender: String? = null): ParsedTxn? =
+        if (carriesOtp(text) || noMoneyMoved(text)) null else read(text, sender)
+
+    private fun read(text: String, sender: String?): ParsedTxn? {
+        val amount = (paymentAmount(text) ?: bareAmountRx.find(text))
             ?.groupValues?.get(1)?.replace(",", "") ?: return null
         val paise = (amount.toBigDecimalOrNull()?.multiply(100.toBigDecimal())?.toLong()) ?: return null
         if (paise <= 0) return null
 
-        val isCredit = creditRx.containsMatchIn(text)
-        val isDebit = debitRx.containsMatchIn(text)
+        val toYou = toYouRx.containsMatchIn(text)
+        val isCredit = toYou || creditRx.containsMatchIn(text)
+        val isDebit = !toYou && debitRx.containsMatchIn(text)
         if (!isCredit && !isDebit) return null
 
         val bank = bankOf(sender) ?: bankFromText(text)
@@ -293,7 +393,9 @@ object TxnParser {
         val handleIsPhone = local != null && phoneRx.matches(local)
         // A fee the bank took has no shop behind it; name it for what it was.
         val charge = if (debitFirst && vpa == null) chargeKindOf(text) else null
+        val payer = if (toYou) payerRx.find(text)?.groupValues?.get(1)?.trim() else null
         val merchant = if (charge != null) "$CHARGE_PREFIX \u00b7 $charge"
+            else if (payer != null) titleIfLower(payer)
             else merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
 
         // Treat it as a person when the handle is a phone number, when the payee itself is one,
@@ -306,7 +408,9 @@ object TxnParser {
             else -> false
         }
 
+        val cardBill = cardBillRx.containsMatchIn(text) && !purchaseRx.containsMatchIn(text)
         return ParsedTxn(
+            cardBill = cardBill,
             amountPaise = paise,
             isDebit = debitFirst,
             merchant = merchant,
@@ -315,8 +419,10 @@ object TxnParser {
             vpa = vpa,
             isPerson = person,
             bank = bank,
-            instrument = instrumentOf(text),
-            selfTransfer = looksLikeSelfTransfer(text)
+            // The money for a card bill leaves the bank account, not the card.
+            instrument = if (cardBill) Instrument.ACCOUNT else instrumentOf(text),
+            selfTransfer = looksLikeSelfTransfer(text),
+            emiLike = emiLikeRx.containsMatchIn(text)
         )
     }
 }

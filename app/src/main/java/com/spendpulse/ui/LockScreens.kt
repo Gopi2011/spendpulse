@@ -67,9 +67,8 @@ fun PinPad(size: Dp = 72.dp, onDigit: (Char) -> Unit, onDelete: () -> Unit) {
 fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var fails by remember { mutableIntStateOf(0) }
+    var fails by remember { mutableIntStateOf(0) }   // restarts the shake on each wrong try
     val pinLength = remember { lock.pinLength }
-    var blockedUntil by remember { mutableLongStateOf(0L) }
     val bio = lock.biometricEnabled && canUseBiometric(activity)
     var kindKey by remember { mutableStateOf(lock.biometricKind) }
     val have = remember { deviceBioKinds(activity) }
@@ -82,16 +81,14 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
     LaunchedEffect(Unit) { if (bio) promptBiometric(activity, onUnlock) }
 
     fun digit(c: Char) {
-        if (System.currentTimeMillis() < blockedUntil || pin.length >= pinLength) return
+        if (System.currentTimeMillis() < lock.blockedUntil) { error = "Too many attempts. Wait 30 seconds."; return }
+        if (pin.length >= pinLength) return
         pin += c
         if (pin.length == pinLength) {
-            if (lock.verify(pin)) onUnlock()
+            if (lock.verify(pin)) { lock.clearFailures(); onUnlock() }
             else {
                 pin = ""; fails++
-                if (fails >= 5) {
-                    fails = 0; blockedUntil = System.currentTimeMillis() + 30_000
-                    error = "Too many attempts. Wait 30 seconds."
-                } else error = "Wrong PIN"
+                error = if (lock.recordFailure()) "Too many attempts. Wait 30 seconds." else "Wrong PIN"
             }
         }
     }
@@ -139,16 +136,26 @@ fun LockScreen(lock: AppLock, activity: FragmentActivity, onUnlock: () -> Unit) 
 /** First-run setup, or Settings > Change PIN (allowSkip = false). */
 @Composable
 fun PinSetupScreen(lock: AppLock, activity: FragmentActivity, allowSkip: Boolean, onDone: () -> Unit) {
-    var stage by remember { mutableIntStateOf(0) } // 0 create, 1 confirm, 2 offer biometric
+    // 0 create, 1 confirm, 2 offer biometric, 3 enter the current PIN before changing it
+    var stage by remember { mutableIntStateOf(if (!allowSkip && lock.hasPin) 3 else 0) }
     var first by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun digit(c: Char) {
-        if (pin.length >= AppLock.PIN_LENGTH) return
+        val length = if (stage == 3) lock.pinLength else AppLock.PIN_LENGTH
+        if (pin.length >= length) return
+        if (stage == 3 && System.currentTimeMillis() < lock.blockedUntil) {
+            error = "Too many attempts. Wait 30 seconds."; return
+        }
         pin += c
-        if (pin.length < AppLock.PIN_LENGTH) return
-        if (stage == 0) { first = pin; pin = ""; stage = 1; error = null }
+        if (pin.length < length) return
+        if (stage == 3) {
+            if (lock.verify(pin)) { lock.clearFailures(); stage = 0; error = null }
+            else error = if (lock.recordFailure()) "Too many attempts. Wait 30 seconds." else "Wrong PIN"
+            pin = ""
+        }
+        else if (stage == 0) { first = pin; pin = ""; stage = 1; error = null }
         else if (pin == first) {
             lock.setPin(pin); lock.onboarded = true
             if (canUseBiometric(activity)) stage = 2 else onDone()
@@ -159,13 +166,20 @@ fun PinSetupScreen(lock: AppLock, activity: FragmentActivity, allowSkip: Boolean
         Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
-        if (stage < 2) {
+        if (stage != 2) {
             AppLogo(Modifier.size(76.dp))
             Spacer(Modifier.height(16.dp))
-            Text(if (stage == 0) "Create a ${AppLock.PIN_LENGTH}-digit PIN" else "Confirm your PIN", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                when (stage) {
+                    3 -> "Enter your current PIN"
+                    0 -> "Create a ${AppLock.PIN_LENGTH}-digit PIN"
+                    else -> "Confirm your PIN"
+                },
+                style = MaterialTheme.typography.headlineSmall
+            )
             Text("It locks the app and protects your spending data.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(24.dp))
-            PinDots(pin.length)
+            PinDots(pin.length, if (stage == 3) lock.pinLength else AppLock.PIN_LENGTH)
             Text(error ?: " ", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
             PinPad(onDigit = ::digit) { pin = pin.dropLast(1) }
             if (allowSkip && stage == 0) TextButton(onClick = { lock.onboarded = true; onDone() }) { Text("Skip for now") }

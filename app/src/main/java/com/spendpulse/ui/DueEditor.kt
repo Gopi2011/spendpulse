@@ -213,7 +213,7 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
     var auto by remember { mutableStateOf(old?.autoRenew ?: true) }
     var saved by remember { mutableStateOf(false) }
 
-    val paise = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong()
+    val paise = Math.round((amount.toDoubleOrNull() ?: 0.0) * 100)
     val total = months.toIntOrNull() ?: 0
     val already = done.toIntOrNull() ?: 0
     val emi = kind == DueKind.EMI

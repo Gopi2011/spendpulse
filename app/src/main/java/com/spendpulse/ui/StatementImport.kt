@@ -44,6 +44,7 @@ fun StatementImport(vm: MainViewModel, onMessage: (String) -> Unit) {
     ActionRow("Import a bank statement (PDF or CSV)") {
         onMessage("")
         // Some file pickers label CSV as text/plain or give it no type at all.
+        ExternalTask.starting()
         pick.launch(arrayOf("application/pdf", "text/csv", "text/comma-separated-values", "text/plain", "*/*"))
     }
 
