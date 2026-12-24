@@ -15,6 +15,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.spendpulse.data.AppDatabase
+import com.spendpulse.data.SUB_BUDGET
+import com.spendpulse.data.subBudgetKey
 import com.spendpulse.ui.rupees
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
@@ -44,12 +46,16 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val total = spent.sumOf { it.amountPaise }
             val byCategory = spent.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountPaise } }
 
+            val bySub = spent.filter { it.subCategory != null }
+                .groupBy { subBudgetKey(it.category, it.subCategory!!) }
+                .mapValues { (_, l) -> l.sumOf { it.amountPaise } }
+
             val marks = applicationContext.getSharedPreferences("budget_alerts", Context.MODE_PRIVATE)
             val monthKey = Calendar.getInstance().let { "${it.get(Calendar.YEAR)}-${it.get(Calendar.MONTH)}" }
 
             for (b in budgets) {
                 if (b.limitPaise <= 0) continue
-                val used = if (b.category == "Total") total else byCategory[b.category] ?: 0L
+                val used = if (b.category == "Total") total else byCategory[b.category] ?: bySub[b.category] ?: 0L
                 val share = used.toDouble() / b.limitPaise
                 val stage = when {
                     share >= 1.0 -> "over"
@@ -61,7 +67,7 @@ class BudgetWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 if (marks.getBoolean(key, false)) continue
                 marks.edit().putBoolean(key, true).apply()
 
-                val name = if (b.category == "Total") "this month" else b.category
+                val name = if (b.category == "Total") "this month" else b.category.replace("$SUB_BUDGET", " \u00b7 ")
                 notify(
                     id = key.hashCode(),
                     title = if (stage == "over") "Over budget on $name" else "80% of your $name budget",

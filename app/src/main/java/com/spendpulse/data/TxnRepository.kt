@@ -212,7 +212,7 @@ class TxnRepository(
     suspend fun deleteCategory(name: String) {
         dao.dropCategory(name)
         rules.renameCategory(name, "Other")
-        budgetDao.delete(name)
+        budgetDao.deleteWithSubs(name)
         CategoryStore.remove(name)
     }
 

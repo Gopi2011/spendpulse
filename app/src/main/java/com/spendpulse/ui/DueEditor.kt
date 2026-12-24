@@ -58,7 +58,7 @@ private val quickDay = DateTimeFormatter.ofPattern("d MMM")
 
 /** Each block fades up into place, one after another. Up and down only, never sideways. */
 @Composable
-private fun Rise(index: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun Rise(index: Int, content: @Composable ColumnScope.() -> Unit) {
     val v = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(90L + index * 70L)
@@ -140,7 +140,7 @@ private fun PickTile(label: String, on: Boolean, order: Int, tint: Color, onClic
 
 /** A soft band of light that crosses the card once, as the sheet opens. */
 @Composable
-private fun Modifier.sheen(): Modifier {
+internal fun Modifier.sheen(): Modifier {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     val light = Color.White.copy(alpha = if (dark) .08f else .5f)
     val sweep = remember { Animatable(-1f) }
@@ -172,7 +172,7 @@ private fun PaidRing(fraction: Float) {
 
 /** Pieces that fly out from behind the tick and fade. */
 @Composable
-private fun Confetti() {
+internal fun Confetti() {
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) { t.animateTo(1f, tween(900, easing = LinearOutSlowInEasing)) }
     Canvas(Modifier.size(240.dp)) {

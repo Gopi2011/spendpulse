@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import com.spendpulse.data.SUB_BUDGET
+import com.spendpulse.data.subBudgetKey
 import com.spendpulse.security.Access
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -732,47 +734,51 @@ fun BudgetsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, o
     val used by vm.usedCategories.collectAsStateWithLifecycle()
     val (own, standard) = CategoryStore.all.collectAsState().value.partition { it !in CategoryStore.builtIn }
     val keys = listOf("Total") + own.reversed() +
-        standard.filter { it in everyday || it in used || budgets[it] != null }
+        standard.filter { c ->
+            c in everyday || c in used || budgets[c] != null || budgets.keys.any { it.startsWith(subBudgetKey(c, "")) }
+        }
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) }
         item { PaydayPlanCard(d) }
         item { ActionRow("All categories", onClick = onCategories) }
         item {
-            val limit = budgets["Total"]
-            val over = limit != null && d.spent > limit
-            PocketTile(
-                name = "Overall", category = "Total", amount = rupees(rolling(d.spent)),
-                foot = when {
-                    limit == null -> "Tap to set budget"
-                    over -> "${rupees(d.spent - limit)} over ${rupees(limit)}"
-                    else -> "${rupees(limit - d.spent)} left of ${rupees(limit)}"
-                },
-                fraction = limit?.let { d.spent.toFloat() / it.coerceAtLeast(1) },
-                over = over, modifier = Modifier.fillMaxWidth(), order = 0,
-                onClick = { editing = "Total" }
-            )
+            OverallBudgetCard(
+                d.spent, budgets["Total"], if (d.isCurrentMonth) d.daysLeft.coerceAtLeast(1) else 0
+            ) { editing = "Total" }
         }
         itemsIndexed(keys.drop(1), key = { _, k -> k }) { i, key ->
             val spent = d.byCategory.firstOrNull { it.first == key }?.second ?: 0L
-            BudgetCategoryCard(key, d.txns, spent, budgets[key], i) { editing = key }
+            val prefix = subBudgetKey(key, "")
+            val subLimits = budgets.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
+            BudgetCategoryCard(
+                key, d.txns, spent, budgets[key], i, subLimits,
+                onSubBudget = { editing = subBudgetKey(key, it) }
+            ) { editing = key }
         }
     }
-    editing?.let { key ->
-        var text by remember(key) { mutableStateOf(budgets[key]?.let { (it / 100).toString() } ?: "") }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Monthly budget: " + if (key == "Total") "Overall" else key) },
-            text = { OutlinedTextField(text, { text = it }, label = { Text("Amount (₹)") }, singleLine = true) },
-            confirmButton = {
-                TextButton(onClick = { text.toDoubleOrNull()?.takeIf { it > 0 }?.let { vm.setBudget(key, it); editing = null } }) { Text("Save") }
-            },
-            dismissButton = {
-                Row {
-                    if (budgets[key] != null) TextButton(onClick = { vm.clearBudget(key); editing = null }) { Text("Remove") }
-                    TextButton(onClick = { editing = null }) { Text("Cancel") }
-                }
-            }
-        )
+    editing?.let { cat ->
+        key(cat) {
+            BudgetScreen(
+                key = cat,
+                spent = when {
+                    cat == "Total" -> d.spent
+                    SUB_BUDGET in cat -> d.txns.filter {
+                        it.isDebit && !it.excluded && it.subCategory != null && subBudgetKey(it.category, it.subCategory!!) == cat
+                    }.sumOf { it.amountPaise }
+                    else -> d.byCategory.firstOrNull { it.first == cat }?.second ?: 0L
+                },
+                limit = budgets[cat],
+                daysLeft = if (d.isCurrentMonth) d.daysLeft.coerceAtLeast(1) else 0,
+                parentLimit = if (SUB_BUDGET in cat) budgets[cat.substringBefore(SUB_BUDGET)] else null,
+                siblings = if (SUB_BUDGET in cat) {
+                    val prefix = subBudgetKey(cat.substringBefore(SUB_BUDGET), "")
+                    budgets.filterKeys { it != cat && it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
+                } else emptyMap(),
+                onSave = { vm.setBudget(cat, it) },
+                onRemove = { vm.clearBudget(cat) },
+                onClose = { editing = null }
+            )
+        }
     }
 }
 
