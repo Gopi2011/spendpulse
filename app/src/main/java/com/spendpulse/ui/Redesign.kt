@@ -121,19 +121,16 @@ fun BalanceCard(
         else HorizontalDivider(color = ink.copy(alpha = .12f))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
-            FlowStat("\u2199", inLabel, inValue, Modifier.weight(1f))
-            FlowStat("\u2197", outLabel, outValue, Modifier.weight(1f))
+            FlowStat(Arrow.DOWN_LEFT, inLabel, inValue, Modifier.weight(1f))
+            FlowStat(Arrow.UP_RIGHT, outLabel, outValue, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun FlowStat(arrow: String, label: String, value: String, modifier: Modifier) {
+private fun FlowStat(arrow: Arrow, label: String, value: String, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier.size(30.dp).background(MaterialTheme.colorScheme.background.copy(alpha = .55f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) { Text(arrow, fontWeight = FontWeight.Bold) }
+        ArrowMark(arrow = arrow)
         Column {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
             Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
@@ -175,7 +172,7 @@ fun MiniCard(
     PastelCard(tone, modifier.height(188.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), onClick) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text("\u2197", fontWeight = FontWeight.Bold)
+            ArrowMark(size = 26.dp, arrow = Arrow.UP_RIGHT)
         }
         Spacer(Modifier.height(8.dp))
         Text(amount, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -254,9 +251,9 @@ fun RhythmCard(
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            RoundKey("\u2039", start > 0) { onSelect((shown.first().day - 1).coerceAtLeast(1)) }
+            RoundKey(Arrow.LEFT, start > 0) { onSelect((shown.first().day - 1).coerceAtLeast(1)) }
             Text("${shown.first().day} \u2013 ${shown.last().day} \u00b7 " + rupees(shown.sumOf { it.total }), style = MaterialTheme.typography.labelLarge)
-            RoundKey("\u203A", shown.last().day < days.size) { onSelect((shown.last().day + 7).coerceAtMost(days.size)) }
+            RoundKey(Arrow.RIGHT, shown.last().day < days.size) { onSelect((shown.last().day + 7).coerceAtMost(days.size)) }
         }
     }
 }
@@ -273,13 +270,11 @@ private fun shortRupees(paise: Long): String {
 }
 
 @Composable
-private fun RoundKey(text: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(34.dp).clip(CircleShape)
-            .background(MaterialTheme.colorScheme.background.copy(alpha = if (enabled) .7f else .25f))
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Text(text, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .3f)) }
+private fun RoundKey(arrow: Arrow, enabled: Boolean, onClick: () -> Unit) {
+    ArrowMark(
+        Modifier.clip(CircleShape).clickable(enabled = enabled, onClick = onClick), size = 34.dp,
+        arrow = arrow, enabled = enabled, description = if (arrow == Arrow.LEFT) "Previous week" else "Next week"
+    )
 }
 
 /** A category as a pastel pocket with its object. */

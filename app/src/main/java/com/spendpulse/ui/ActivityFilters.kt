@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.*
@@ -52,18 +50,20 @@ fun ActivityFilters(
                         TxnFilter.entries.forEach { f ->
                             val on = f == filter
                             val icon = when (f) {
-                                TxnFilter.ALL -> Icons.Filled.SwapVert
-                                TxnFilter.SPENT -> Icons.Filled.ArrowUpward
-                                TxnFilter.INCOME -> Icons.Filled.ArrowDownward
+                                TxnFilter.ALL -> null
+                                TxnFilter.SPENT -> Arrow.UP
+                                TxnFilter.INCOME -> Arrow.DOWN
                             }
                             val jump by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = .35f, stiffness = Spring.StiffnessLow), label = "jump")
                             Column(
                                 Modifier.width(slot).fillMaxHeight().clip(RoundedCornerShape(22.dp)).pressable { onFilter(f) },
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(icon, null, Modifier.size(22.dp).graphicsLayer {
+                                val hop = Modifier.graphicsLayer {
                                     scaleX = 1f + .2f * jump; scaleY = scaleX; translationY = -2.dp.toPx() * jump
-                                }, tint = if (on) c.onSurface else c.onSurfaceVariant)
+                                }
+                                if (icon != null) ArrowMark(hop, size = 22.dp, arrow = icon)
+                                else Icon(Icons.Filled.SwapVert, null, hop.size(22.dp), tint = if (on) c.onSurface else c.onSurfaceVariant)
                                 Text(
                                     f.label, style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,

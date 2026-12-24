@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Search
@@ -108,7 +107,7 @@ fun CategoriesScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (String) -> 
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(Modifier.enter(0), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onBack) { Icon(Icons.Filled.ArrowBack, "Back") }
+                    IconButton(onBack) { ArrowMark(size = 34.dp, arrow = Arrow.LEFT, description = "Back") }
                 }
             }
             item { CategoryHeader() }

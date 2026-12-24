@@ -87,7 +87,7 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(5.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconButton(onPrev, enabled = true) { Text("‹", fontSize = 20.sp) }
+            IconButton(onPrev, enabled = true) { ArrowMark(size = 34.dp, arrow = Arrow.LEFT, description = "Previous month") }
             AnimatedContent(
                 label,
                 transitionSpec = {
@@ -95,7 +95,7 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
                 },
                 label = "month"
             ) { Text(it, style = MaterialTheme.typography.titleSmall) }
-            IconButton(onNext, enabled = canGoNext) { Text("›", fontSize = 20.sp) }
+            IconButton(onNext, enabled = canGoNext) { ArrowMark(size = 34.dp, arrow = Arrow.RIGHT, enabled = canGoNext, description = "Next month") }
         }
     }
 }
@@ -168,7 +168,7 @@ fun CompareCard(d: Dashboard, onOpen: () -> Unit) {
                     )
                 }
             }
-            Text("\u203A", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            ArrowMark()
         }
     }
 }

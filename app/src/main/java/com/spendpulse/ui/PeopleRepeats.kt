@@ -116,7 +116,7 @@ fun RepeatsCard(items: List<Recurring>, onPick: (Recurring) -> Unit) {
         ) {
             val on = MaterialTheme.colorScheme.background
             Text(if (expanded) "Show less" else "Show all ${sorted.size}", style = MaterialTheme.typography.titleSmall, color = on)
-            Text("  \u25BE", Modifier.graphicsLayer { rotationZ = turn }, color = on)
+            ArrowMark(Modifier.padding(start = 8.dp), size = 22.dp, turn = turn, arrow = Arrow.OPEN, onInk = true)
         }
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -105,9 +104,7 @@ fun BudgetCategoryCard(
                     Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                     color = if (over) red else ink.copy(alpha = .75f)
                 )
-                Box(Modifier.size(32.dp).clip(CircleShape).background(paper.copy(alpha = .7f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.KeyboardArrowDown, if (open) "Close" else "Open", Modifier.graphicsLayer { rotationZ = turn })
-                }
+                ArrowMark(size = 32.dp, turn = turn, arrow = Arrow.OPEN, description = if (open) "Close" else "Open")
             }
         }
         if (open) Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
