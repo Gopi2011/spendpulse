@@ -77,7 +77,7 @@ internal fun DueMark(due: Due, bank: String?, size: Dp = 42.dp) {
     val tint = if (due.kind == DueKind.EMI && bank != null) bankColor(bank) else merchantColor(due.name)
     val badge: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize().background(tint), contentAlignment = Alignment.Center) {
-            Text(label, color = onBankColor(tint), fontWeight = FontWeight.ExtraBold, fontSize = if (label.length > 1) 10.sp else 18.sp, maxLines = 1)
+            Text(label, color = onBankColor(tint), fontWeight = FontWeight.SemiBold, fontSize = if (label.length > 1) 10.sp else 18.sp, maxLines = 1)
         }
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
@@ -106,7 +106,7 @@ private fun StatusPill(item: DueItem, today: LocalDate) {
         DueStatus.CANCELLED -> Triple("Cancelled", Color(0xFFE3E8E5), Color(0xFF3B4640))
     }
     Surface(shape = CircleShape, color = back) {
-        Text(text, Modifier.padding(horizontal = 9.dp, vertical = 2.dp), color = ink, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text(text, Modifier.padding(horizontal = 9.dp, vertical = 2.dp), color = ink, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -141,11 +141,11 @@ private fun DueRow(item: DueItem, today: LocalDate, modifier: Modifier = Modifie
     ) {
         DueMark(item.due, item.bank)
         Column(Modifier.weight(1f)) {
-            Text(item.due.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.due.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle(item), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(rupees(item.due.paise), fontWeight = FontWeight.ExtraBold)
+            Text(rupees(item.due.paise), fontWeight = FontWeight.SemiBold)
             StatusPill(item, today)
         }
     }
@@ -176,7 +176,7 @@ fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: Long?, onSeeAll: () ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (free >= 0) "Safe to spend" else "Short this month by", style = MaterialTheme.typography.titleSmall)
-                        Text(rupees(kotlin.math.abs(free)), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(rupees(kotlin.math.abs(free)), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
                             (if (budget != null && budget > 0) "of your budget" else "of this month's income") +
                                 if (owed > 0) ", after ${rupees(owed)} of dues" else "",
@@ -228,7 +228,7 @@ fun DuesScreen(vm: MainViewModel, onBack: () -> Unit) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { ArrowMark(size = 34.dp, arrow = Arrow.LEFT, description = "Back") }
-                    Text("Upcoming", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("Upcoming", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     IconButton(enabled = !refreshing, onClick = {
                         scope.launch {
                             refreshing = true
@@ -253,7 +253,7 @@ fun DuesScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Still to pay in ${today.format(monthName)}", style = MaterialTheme.typography.titleSmall)
-                            Text(rupees(DueMath.stillToPay(all, today, includePurchases = true)), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(rupees(DueMath.stillToPay(all, today, includePurchases = true)), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                             Text("${rupees(DueMath.paidThisMonth(all, today))} already paid", style = MaterialTheme.typography.bodySmall)
                         }
                         ArtView(Art.COINS, Modifier.size(60.dp), float = false)
@@ -328,7 +328,7 @@ private fun WeekStrip(items: List<DueItem>, today: LocalDate) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(day.dayOfWeek.name.take(1), color = ink, style = MaterialTheme.typography.labelSmall)
-                Text("${day.dayOfMonth}", color = ink, fontWeight = FontWeight.ExtraBold)
+                Text("${day.dayOfMonth}", color = ink, fontWeight = FontWeight.SemiBold)
                 Box(Modifier.size(6.dp).background(if (due) Color(0xFFE9A23B) else Color.Transparent, CircleShape))
             }
         }
@@ -339,7 +339,7 @@ private fun WeekStrip(items: List<DueItem>, today: LocalDate) {
 private fun Detail(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.SpaceBetween) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Bold)
+        Text(value, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -357,7 +357,7 @@ private fun DueSheet(item: DueItem, vm: MainViewModel, today: LocalDate, onDismi
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 DueMark(due, item.bank, 56.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(due.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Text(due.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     val every = when (due.everyMonths) { 1 -> "a month"; 3 -> "every 3 months"; else -> "a year" }
                     Text(listOfNotNull(item.bank, "${rupees(due.paise)} $every").joinToString(" \u00b7 "))
                 }
@@ -388,7 +388,7 @@ private fun DueSheet(item: DueItem, vm: MainViewModel, today: LocalDate, onDismi
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    if (p.paid) "\u2713" else "${p.index + 1}", fontWeight = FontWeight.ExtraBold,
+                                    if (p.paid) "\u2713" else "${p.index + 1}", fontWeight = FontWeight.SemiBold,
                                     color = if (p.paid) MaterialTheme.colorScheme.surface else if (late) Color(0xFFB3261E) else MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -428,7 +428,7 @@ private fun DueSheet(item: DueItem, vm: MainViewModel, today: LocalDate, onDismi
                         Text("I still have it")
                     }
                 } else {
-                    Text("Do you still use it?", fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                    Text("Do you still use it?", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !due.cancelSoon, onClick = { DueStore.put(due.copy(cancelSoon = false)) }, shape = CircleShape, label = { Text("Yes, keep it") })
                         FilterChip(selected = due.cancelSoon, onClick = { DueStore.put(due.copy(cancelSoon = true)) }, shape = CircleShape, label = { Text("No, remind me to cancel") })

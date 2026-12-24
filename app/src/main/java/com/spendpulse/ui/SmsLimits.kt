@@ -95,7 +95,7 @@ private fun BankLimitRow(bank: String, amountPaise: Long, index: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(12.dp).background(bankColor(bank), CircleShape))
             Text(bank, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
-            Text("above " + rupees((floor * v.value).toLong()), fontWeight = FontWeight.ExtraBold)
+            Text("above " + rupees((floor * v.value).toLong()), fontWeight = FontWeight.SemiBold)
         }
         Box(
             Modifier.padding(vertical = 6.dp).fillMaxWidth().height(8.dp).clip(CircleShape)
@@ -112,7 +112,7 @@ private fun BankLimitRow(bank: String, amountPaise: Long, index: Int) {
             AnimatedContent(texted, label = "sms") { yes ->
                 Text(
                     if (yes) "SMS comes" else "SMS may not come",
-                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
                     color = if (yes) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                 )
             }

@@ -225,7 +225,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
 @Composable
 fun InsightsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTab: (Int) -> Unit) {
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
-        item { Text("Spending", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
+        item { Text("Spending", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item { Box(Modifier.enter(0)) { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) } }
         item { Box(Modifier.enter(1)) { DailyRhythm(d) { t -> vm.selected.value = t.id } } }
         item {
@@ -296,7 +296,7 @@ fun TxnLine(
             }
             Text(
                 (if (t.isDebit) "\u2212" else "+") + rupees(t.amountPaise),
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 textDecoration = if (t.excluded) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                 color = if (t.isDebit) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary
             )
@@ -343,7 +343,7 @@ private fun StatTile(label: String, value: String, foot: String, modifier: Modif
     Card(modifier.enter(1), colors = CardDefaults.cardColors(containerColor = tone.color)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            Text(value, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            Text(value, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             Text(foot, style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -441,7 +441,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     Text(payeeName(t), style = MaterialTheme.typography.titleLarge)
                     Text(
                         (if (t.isDebit) "\u2212" else "+") + rupees(t.amountPaise),
-                        fontSize = 34.sp, fontWeight = FontWeight.ExtraBold
+                        fontSize = 34.sp, fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(t.timestamp)) +
@@ -650,7 +650,7 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
 
     fun dayName(ts: Long) = java.text.SimpleDateFormat("EEE, d MMM", java.util.Locale.getDefault()).format(Date(ts))
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
-        item { Text("Activity", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
+        item { Text("Activity", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item {
             if (everyMonth) Text("Everything, all months", style = MaterialTheme.typography.titleSmall)
             else MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth)
@@ -777,16 +777,14 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
     var scanMsg by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
-        item { Text("Settings", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
+        item { Text("Profile", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
+        item { ProfileHeader() }
+        item { QuickChoices() }
         item { SmsLimitsGroup(vm) }
         item { CategoryHeader(onClick = onCategories) }
         item {
             SettingsGroup("Appearance", "Light, dark or like your phone", Art.PALETTE, Pastel.LILAC, 1) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ThemeMode.values().forEach { m ->
-                            ThemeTile(m, ThemePref.mode == m, Modifier.weight(1f)) { ThemePref.set(ctx, m) }
-                        }
-                    }
+                    ThemePicker()
                     Text(
                         "System follows your phone's light or dark setting.",
                         style = MaterialTheme.typography.bodySmall,
@@ -1025,7 +1023,7 @@ fun AddCashDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Add cash expense", style = MaterialTheme.typography.titleSmall)
-                        Text("\u20B9" + amt.ifEmpty { "0" }, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text("\u20B9" + amt.ifEmpty { "0" }, fontSize = 38.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         if (err) Text("Enter an amount greater than 0", color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -1064,7 +1062,7 @@ fun AddCashDialog(
                             Modifier.weight(1f).height(50.dp).pressable { press(key) }.clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
-                        ) { Text(key, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text(key, fontSize = 22.sp, fontWeight = FontWeight.Medium) }
                     }
                 }
             }
@@ -1074,7 +1072,7 @@ fun AddCashDialog(
                     if (a != null && a > 0) onSave(a, who, at, category, subCategory) else err = true
                 },
                 modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape
-            ) { Text("Save expense", fontWeight = FontWeight.Bold) }
+            ) { Text("Save expense", fontWeight = FontWeight.Medium) }
         }
     }
 }
@@ -1165,16 +1163,46 @@ private fun AccessRow(label: String, on: Boolean, detail: String, onFix: () -> U
     }
 }
 
+/** System, Light and Dark first; the colour themes open underneath. */
+@Composable
+private fun ThemePicker() {
+    val ctx = LocalContext.current
+    var more by rememberSaveable { mutableStateOf(false) }
+    val picked = ThemePref.mode
+    val all = ThemeMode.values().toList()
+    @Composable
+    fun row(modes: List<ThemeMode>, columns: Int) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            modes.forEach { m -> ThemeTile(m, picked == m, Modifier.weight(1f)) { ThemePref.set(ctx, m) } }
+            repeat(columns - modes.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    row(all.take(3), 3)
+    TextButton({ more = !more }, Modifier.fillMaxWidth()) {
+        Text(
+            when {
+                more -> "Show less"
+                picked.ordinal >= 3 -> "${picked.label} selected \u00b7 Show more"
+                else -> "Show more themes"
+            }
+        )
+    }
+    androidx.compose.animation.AnimatedVisibility(more) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { all.drop(3).chunked(4).forEach { row(it, 4) } }
+    }
+}
+
 /** A small picture of the look it picks: left half and right half show the two grounds. */
 @Composable
 private fun ThemeTile(mode: ThemeMode, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val paper = Color(0xFFF1F4F2)
     val ink = Color(0xFF0E1311)
-    val grounds = when (mode) {
-        ThemeMode.SYSTEM -> listOf(paper, ink)
-        ThemeMode.LIGHT -> listOf(paper, paper)
-        ThemeMode.DARK -> listOf(ink, ink)
+    val grounds = when {
+        mode == ThemeMode.SYSTEM -> listOf(paper, ink)
+        mode.ground != null -> List(2) { Color(mode.ground) }
+        mode.dark -> listOf(ink, ink)
+        else -> listOf(paper, paper)
     }
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -1182,22 +1210,22 @@ private fun ThemeTile(mode: ThemeMode, selected: Boolean, modifier: Modifier, on
             .background(if (selected) c.primaryContainer else Color.Transparent)
             .border(2.dp, if (selected) c.primary else c.outline, shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(10.dp))) {
             grounds.forEach { g ->
-                val dark = g == ink
+                val dark = g == ink || mode.dark
                 Column(
                     Modifier.weight(1f).fillMaxHeight().background(g).padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(Modifier.fillMaxWidth(.7f).height(8.dp).background(if (dark) Color(0xFF5A5040) else Color(0xFFD9CFBD), RoundedCornerShape(4.dp)))
-                    Box(Modifier.fillMaxWidth().height(18.dp).background(if (dark) Color(0xFF2A251C) else Color.White, RoundedCornerShape(5.dp)))
+                    Box(Modifier.fillMaxWidth(.7f).height(8.dp).background(mode.accent?.let { Color(it) } ?: if (dark) Color(0xFF5A5040) else Color(0xFFD9CFBD), RoundedCornerShape(4.dp)))
+                    Box(Modifier.fillMaxWidth().height(18.dp).background(mode.hero?.let { Color(it) } ?: if (dark) Color(0xFF2A251C) else Color.White, RoundedCornerShape(5.dp)))
                 }
             }
         }
-        Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) c.onPrimaryContainer else c.onSurface)
+        Text(mode.label, maxLines = 1, style = MaterialTheme.typography.labelMedium, color = if (selected) c.onPrimaryContainer else c.onSurface)
     }
 }
 
@@ -1216,7 +1244,7 @@ fun PeopleCard(vm: MainViewModel) {
         Column(Modifier.padding(18.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Sent to people", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(rupees(total), fontWeight = FontWeight.Bold)
+                Text(rupees(total), fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(14.dp))
             people.take(6).forEachIndexed { i, p ->
@@ -1304,7 +1332,7 @@ private fun BankCard(card: CardAccount, selected: Boolean, onClick: () -> Unit) 
             }
             Column(Modifier.padding(horizontal = 17.dp, vertical = 16.dp), Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-                    Text(card.bank, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(card.bank, fontWeight = FontWeight.Medium, maxLines = 1)
                     Text(card.instrument.label, style = MaterialTheme.typography.labelMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1318,7 +1346,7 @@ private fun BankCard(card: CardAccount, selected: Boolean, onClick: () -> Unit) 
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
                     Column {
                         Text("Spent this month", style = MaterialTheme.typography.labelMedium)
-                        Text(rupees(card.spentPaise), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(rupees(card.spentPaise), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Text(
                         if (card.count == 1) "1 payment" else "${card.count} payments",
@@ -1372,7 +1400,7 @@ fun MerchantMark(merchant: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val domain = merchantDomain(merchant)
     val letter: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(merchant.take(1).uppercase(), fontWeight = FontWeight.Bold, color = mark)
+            Text(merchant.take(1).uppercase(), fontWeight = FontWeight.Medium, color = mark)
         }
     }
     Box(

@@ -148,7 +148,7 @@ private fun SketchRow(text: String, highlight: Boolean = false, trailing: String
             .padding(horizontal = 8.dp, vertical = 6.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
-        Text(text, fontSize = 10.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        Text(text, fontSize = 10.sp, fontWeight = if (highlight) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
         if (trailing.isNotEmpty()) Text(trailing, fontSize = 10.sp, color = if (highlight) Hi else Color.Unspecified)
     }
 }
@@ -156,9 +156,9 @@ private fun SketchRow(text: String, highlight: Boolean = false, trailing: String
 @Composable
 private fun ColumnScope.AppInfoSketch(highlightMenu: Boolean) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text("App info", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("App info", fontSize = 11.sp, fontWeight = FontWeight.Medium)
         Text(
-            "⋮", fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            "⋮", fontSize = 16.sp, fontWeight = FontWeight.Medium,
             color = if (highlightMenu) Hi else Color.Unspecified,
             modifier = if (highlightMenu) Modifier.border(1.5.dp, Hi, CircleShape).padding(horizontal = 6.dp) else Modifier
         )
@@ -182,7 +182,7 @@ private fun ColumnScope.AppInfoSketch(highlightMenu: Boolean) {
 
 @Composable
 private fun ColumnScope.PermissionSketch() {
-    Text("SMS permission", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    Text("SMS permission", fontSize = 11.sp, fontWeight = FontWeight.Medium)
     Spacer(Modifier.height(8.dp))
     SketchRow("Allow", highlight = true, trailing = "●")
     SketchRow("Don't allow", trailing = "○")
@@ -190,7 +190,7 @@ private fun ColumnScope.PermissionSketch() {
 
 @Composable
 private fun ColumnScope.ListenerSketch() {
-    Text("Notification read, reply & control", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+    Text("Notification read, reply & control", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 2)
     Spacer(Modifier.height(8.dp))
     SketchRow("Android Auto", trailing = "off")
     SketchRow("SpendPulse", highlight = true, trailing = "ON")

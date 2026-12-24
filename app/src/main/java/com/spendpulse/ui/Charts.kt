@@ -78,8 +78,8 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
     val paper = MaterialTheme.colorScheme.background
 
     PastelCard(Pastel.LILAC, Modifier.fillMaxWidth().enter()) {
-        Text("THIS MONTH", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
-        Text(rupees(total), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text("THIS MONTH", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium)
+        Text(rupees(total), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MonthStat("A day", rupees(total / lastDay.coerceAtLeast(1)), Modifier.weight(1f))
@@ -111,7 +111,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
                                 .clickable(enabled = !future) { picked = if (picked == day) null else day },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("$day", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            Text("$day", fontSize = 12.sp, fontWeight = FontWeight.Medium,
                                 color = if (share > .55f) paper else ink.copy(alpha = if (future) .35f else 1f))
                         }
                     }
@@ -153,7 +153,7 @@ private fun MonthStat(label: String, value: String, modifier: Modifier) {
         modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = .7f)).padding(10.dp)
     ) {
         Text(label, fontSize = 10.sp, maxLines = 1)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

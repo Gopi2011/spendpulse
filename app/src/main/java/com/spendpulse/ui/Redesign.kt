@@ -1,5 +1,6 @@
 package com.spendpulse.ui
 
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateColorAsState
@@ -43,11 +44,11 @@ enum class Pastel(private val light: Long, private val dark: Long) {
     LILAC(0xFFE2D8FF, 0xFF2F2750);
 
     val color: Color
-        @Composable get() = Color(if (MaterialTheme.colorScheme.background.luminance() < .5f) dark else light)
+        @Composable get() = if (this == GREEN && ThemePref.mode.hero != null) MaterialTheme.colorScheme.primaryContainer else Color(if (MaterialTheme.colorScheme.background.luminance() < .5f) dark else light)
 }
 
 fun pastelFor(category: String): Pastel = when (artFor(category)) {
-    Art.CUP -> Pastel.PEACH
+    Art.CUP, Art.FOOD -> Pastel.PEACH
     Art.BAG -> Pastel.PINK
     Art.CAR -> Pastel.BLUE
     Art.HOUSE, Art.BASKET -> Pastel.GREEN
@@ -105,7 +106,7 @@ fun BalanceCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(amount, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(amount, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 if (note != null) Text(
                     note, style = MaterialTheme.typography.bodySmall,
                     color = if (over) MaterialTheme.colorScheme.error else ink.copy(alpha = .7f)
@@ -175,7 +176,7 @@ fun MiniCard(
             ArrowMark(size = 26.dp, arrow = Arrow.UP_RIGHT)
         }
         Spacer(Modifier.height(8.dp))
-        Text(amount, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(amount, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(foot, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.weight(1f))
         bottom()
@@ -206,12 +207,12 @@ fun RhythmCard(
     val paper = MaterialTheme.colorScheme.background
 
     PastelCard(Pastel.BLUE, Modifier.fillMaxWidth()) {
-        Text("YOUR DAILY RHYTHM", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+        Text("YOUR DAILY RHYTHM", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyMedium)
-                Text(amount, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text(amount, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                 Text(foot, style = MaterialTheme.typography.bodySmall)
             }
             ArtView(art, Modifier.size(84.dp))
@@ -245,7 +246,7 @@ fun RhythmCard(
                     Box(
                         Modifier.size(24.dp).background(if (d.day == today) ink else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Text("${d.day}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (d.day == today) paper else ink) }
+                    ) { Text("${d.day}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (d.day == today) paper else ink) }
                 }
             } }
         }
@@ -287,7 +288,7 @@ fun PocketTile(
         Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         ArtView(artFor(category), Modifier.size(70.dp).align(Alignment.End), delayMs = order * 40)
         Spacer(Modifier.weight(1f))
-        Text(amount, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(amount, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(foot, style = MaterialTheme.typography.labelMedium, maxLines = 1,
             color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = .7f))
         if (fraction != null) {
@@ -306,13 +307,13 @@ fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onI
         verticalAlignment = Alignment.CenterVertically
     ) {
         AppLogo(Modifier.size(36.dp))
-        Text("SpendPulse", Modifier.padding(start = 10.dp).weight(1f), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
+        Text("SpendPulse", Modifier.padding(start = 10.dp).weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground)
         Box(
             Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(onClick = onSettings),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.Settings, "Settings", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+        ) { Icon(Icons.Filled.Person, "Profile", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onIcon),
             contentAlignment = Alignment.Center
@@ -356,7 +357,7 @@ fun FloatingBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect:
                                 scaleX = 1f + .2f * jump; scaleY = scaleX; translationY = -2.dp.toPx() * jump
                             }, tint = if (on) c.onSurface else c.onSurfaceVariant)
                             Text(label, fontSize = with(LocalDensity.current) { 10.dp.toSp() },
-                                lineHeight = with(LocalDensity.current) { 14.dp.toSp() }, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                lineHeight = with(LocalDensity.current) { 14.dp.toSp() }, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                                 color = if (on) c.onSurface else c.onSurfaceVariant)
                         }
                     }

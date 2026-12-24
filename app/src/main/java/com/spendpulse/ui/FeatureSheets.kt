@@ -38,7 +38,7 @@ fun FeatureSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             ArtView(art, Modifier.size(84.dp), delayMs = 120)
-            Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(
                 hint, Modifier.padding(top = 4.dp, bottom = 16.dp), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -77,6 +77,6 @@ fun DoneTick(modifier: Modifier = Modifier) {
 @Composable
 fun SheetButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick, Modifier.fillMaxWidth().height(52.dp).bouncy(), enabled = enabled, shape = CircleShape) {
-        Text(label, fontWeight = FontWeight.Bold)
+        Text(label, fontWeight = FontWeight.Medium)
     }
 }

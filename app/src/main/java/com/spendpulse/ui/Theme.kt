@@ -19,7 +19,30 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 /** Which look the person asked for. System follows the phone's own light/dark setting. */
-enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+/**
+ * Which look the person asked for. System follows the phone's own light/dark setting. The first
+ * three are always shown; the colour themes after them sit behind "Show more".
+ */
+enum class ThemeMode(
+    val label: String, val dark: Boolean = false, val ground: Long? = null, val soft: Long? = null,
+    val ink: Long? = null, val hero: Long? = null, val accent: Long? = null
+) {
+    SYSTEM("System"), LIGHT("Light"), DARK("Dark", true),
+    OCEAN("Ocean", false, 0xFFF3F8FF, 0xFFE3EEFC, 0xFF102A43, 0xFFC5E0FF, 0xFF2F6BD0),
+    MINT("Mint", false, 0xFFF2FBF7, 0xFFE0F4EA, 0xFF0F2E22, 0xFFB5EBD3, 0xFF1F7A52),
+    PEACH("Peach", false, 0xFFFFF8F3, 0xFFFDEADD, 0xFF3B2016, 0xFFFFD0B0, 0xFFB4501C),
+    LILAC("Lilac", false, 0xFFF9F7FF, 0xFFEDE8FF, 0xFF251C45, 0xFFE2D8FF, 0xFF6B4FD8),
+    ROSE("Rose", false, 0xFFFFF6F8, 0xFFFFE6EC, 0xFF401824, 0xFFFFCEDA, 0xFFB83258),
+    LEMON("Lemon", false, 0xFFFFFDF2, 0xFFFFF5CC, 0xFF332B08, 0xFFFFE6A8, 0xFF7A5A00),
+    SKY("Sky", false, 0xFFF1FCFD, 0xFFDDF4F7, 0xFF07313A, 0xFFB8ECF4, 0xFF076B7A),
+    SAND("Sand", false, 0xFFFAF6EF, 0xFFEFE6D6, 0xFF33291A, 0xFFE8D6B3, 0xFF7A5A1C),
+    SLATE("Slate", false, 0xFFF5F6F8, 0xFFE7EAEF, 0xFF1C2430, 0xFFCFD6E2, 0xFF46566E),
+    MIDNIGHT("Midnight", true, 0xFF000000, 0xFF121417, 0xFFF2F2F2, 0xFF182F4D, 0xFF6FA8F0),
+    FOREST("Forest", true, 0xFF0B1A12, 0xFF14291D, 0xFFE6F5EC, 0xFF1F4A32, 0xFF7DD3A0),
+    GRAPE("Grape", true, 0xFF150E22, 0xFF241938, 0xFFF1EAFF, 0xFF3D2A66, 0xFFB69BFF),
+    COFFEE("Coffee", true, 0xFF1A120D, 0xFF2B1F17, 0xFFF6EBDD, 0xFF4A3426, 0xFFE0A870),
+    SUNSET("Sunset", true, 0xFF1F0F14, 0xFF331A22, 0xFFFFECEF, 0xFF5C2633, 0xFFFF8A65);
+}
 
 /** The saved choice. Read once at start-up and again whenever it is changed in Settings. */
 object ThemePref {
@@ -156,11 +179,11 @@ fun merchantColor(merchant: String): Color {
 
 private val Type = Typography().let {
     it.copy(
-        headlineLarge = it.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
-        headlineSmall = it.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-        titleLarge = it.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-        titleMedium = it.titleMedium.copy(fontWeight = FontWeight.Bold),
-        titleSmall = it.titleSmall.copy(fontWeight = FontWeight.Bold)
+        headlineLarge = it.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = it.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = it.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = it.titleMedium.copy(fontWeight = FontWeight.Medium),
+        titleSmall = it.titleSmall.copy(fontWeight = FontWeight.Medium)
     )
 }
 
@@ -174,10 +197,24 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun SpendTheme(mode: ThemeMode = ThemePref.mode, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+        else -> mode.dark
     }
-    val scheme = if (dark) Dark else Light
+    val base = if (dark) Dark else Light
+    val scheme = if (mode.ground == null) base else {
+        val ground = Color(mode.ground)
+        val soft = Color(mode.soft!!)
+        val ink = Color(mode.ink!!)
+        val hero = Color(mode.hero!!)
+        base.copy(
+            primary = Color(mode.accent!!), onPrimary = if (dark) ground else Color.White,
+            primaryContainer = hero, onPrimaryContainer = ink,
+            background = ground, onBackground = ink, surface = ground, onSurface = ink,
+            surfaceVariant = soft, onSurfaceVariant = ink.copy(alpha = .75f),
+            secondaryContainer = soft, onSecondaryContainer = ink,
+            surfaceContainer = soft, surfaceContainerHigh = soft, surfaceContainerHighest = soft,
+            outline = ink.copy(alpha = .14f), outlineVariant = ink.copy(alpha = .10f)
+        )
+    }
 
     // The window behind the app and the system bars follow the choice, or a light app would
     // sit under a dark status bar (and the other way round) when it differs from the phone's.

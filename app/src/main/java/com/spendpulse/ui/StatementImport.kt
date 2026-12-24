@@ -71,8 +71,8 @@ fun StatementImport(vm: MainViewModel, onMessage: (String) -> Unit) {
             val dates = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PastelCard(Pastel.GREEN, Modifier.fillMaxWidth()) {
-                    Text("Money out " + rupees(found.rows.filter { it.isDebit }.sumOf { it.amountPaise }), fontWeight = FontWeight.Bold)
-                    Text("Money in " + rupees(found.rows.filterNot { it.isDebit }.sumOf { it.amountPaise }), fontWeight = FontWeight.Bold)
+                    Text("Money out " + rupees(found.rows.filter { it.isDebit }.sumOf { it.amountPaise }), fontWeight = FontWeight.Medium)
+                    Text("Money in " + rupees(found.rows.filterNot { it.isDebit }.sumOf { it.amountPaise }), fontWeight = FontWeight.Medium)
                 }
                 found.rows.take(5).forEach { r ->
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

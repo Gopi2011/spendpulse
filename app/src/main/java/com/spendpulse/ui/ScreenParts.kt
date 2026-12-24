@@ -60,9 +60,9 @@ fun ActivitySummary(shown: List<Txn>, filter: TxnFilter) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (filter == TxnFilter.INCOME) "Income in this list" else "Spent in this list", style = MaterialTheme.typography.titleSmall)
-                Text(rupees(rolling(main)), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                Text(rupees(rolling(main)), fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
                 if (filter == TxnFilter.ALL) Text(
-                    "Income " + rupees(rolling(income)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                    "Income " + rupees(rolling(income)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium
                 )
                 Text(if (shown.size == 1) "1 transaction" else "${shown.size} transactions", style = MaterialTheme.typography.bodySmall)
             }

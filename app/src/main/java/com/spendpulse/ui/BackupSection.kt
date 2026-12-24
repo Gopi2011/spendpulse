@@ -145,7 +145,7 @@ fun BackupSection() {
         ) {
             Text(
                 "${rolling(snapshot.txns.size.toLong())}",
-                style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold
+                style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.SemiBold
             )
             Text("payments in this backup", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
@@ -165,7 +165,7 @@ fun BackupSection() {
 private fun BackupTile(title: String, hint: String, art: Art, tone: Pastel, modifier: Modifier, onClick: () -> Unit) {
     PastelCard(tone, modifier, onClick = onClick) {
         ArtView(art, Modifier.size(52.dp))
-        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Text(hint, style = MaterialTheme.typography.bodySmall)
     }
 }

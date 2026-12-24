@@ -53,7 +53,7 @@ fun ChargedTwiceCard(vm: MainViewModel) {
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Charged twice?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Coral)
+                Text("Charged twice?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = Coral)
                 Text(
                     "same payment, 2 times", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Coral,
                     modifier = Modifier.clip(CircleShape).background(Coral.copy(alpha = .16f)).padding(horizontal = 10.dp, vertical = 4.dp)
@@ -75,7 +75,7 @@ fun ChargedTwiceCard(vm: MainViewModel) {
                         ) {
                             Text(time.format(Date(t.timestamp)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(payeeName(t), Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium, maxLines = 1)
-                            Text(rupees(t.amountPaise), fontWeight = FontWeight.Bold)
+                            Text(rupees(t.amountPaise), fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -153,11 +153,11 @@ fun PaydayPlanCard(d: Dashboard) {
     PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().enter()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("MY PLAN", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                Text("MY PLAN", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium)
                 if (plan.items.isNotEmpty() && s != null) {
-                    Text(rupees(rolling(kotlin.math.abs(s.leftToSpend))), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(rupees(rolling(kotlin.math.abs(s.leftToSpend))), fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (s.leftToSpend < 0) "over your plan" else "left to spend", style = MaterialTheme.typography.bodySmall)
-                } else Text("Pay yourself first", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                } else Text("Pay yourself first", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
             ArtView(Art.COINS, Modifier.size(84.dp))
         }
@@ -200,7 +200,7 @@ fun PaydayPlanCard(d: Dashboard) {
                         .background(paper.copy(alpha = .7f)).padding(12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text((if (done) "\u2713 " else "") + item.name, fontWeight = FontWeight.Bold)
+                        Text((if (done) "\u2713 " else "") + item.name, fontWeight = FontWeight.Medium)
                         Text(if (done) "Done" else "${rupees(paid)} of ${rupees(item.paise)}", style = MaterialTheme.typography.bodySmall)
                     }
                     Spacer(Modifier.height(6.dp))
@@ -218,7 +218,7 @@ fun PaydayPlanCard(d: Dashboard) {
             Modifier.fillMaxWidth().height(50.dp).onGloballyPositioned { origin = it.boundsInWindow().center },
             shape = CircleShape
         ) {
-            Text(if (plan.items.isEmpty()) "Make my plan" else "Edit my plan", fontWeight = FontWeight.Bold)
+            Text(if (plan.items.isEmpty()) "Make my plan" else "Edit my plan", fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -229,7 +229,7 @@ private fun PlanStat(label: String, value: String, modifier: Modifier) {
         modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = .7f)).padding(10.dp)
     ) {
         Text(label, fontSize = 10.sp, maxLines = 1)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

@@ -53,7 +53,7 @@ private fun DirectionSwitch(debit: Boolean, onChange: (Boolean) -> Unit) {
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable { onChange(value) },
                     contentAlignment = Alignment.Center
-                ) { Text(label, fontWeight = if (debit == value) FontWeight.Bold else FontWeight.Normal) }
+                ) { Text(label, fontWeight = if (debit == value) FontWeight.Medium else FontWeight.Normal) }
             }
         }
     }
@@ -73,7 +73,7 @@ fun EditEntryDialog(t: Txn, onSave: (Long, Boolean, Long) -> Unit, onDismiss: ()
         // The new figure rolls into place as it is typed.
         Text(
             (if (debit) "\u2212" else "+") + rupees(rolling(paise)),
-            style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold
+            style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(

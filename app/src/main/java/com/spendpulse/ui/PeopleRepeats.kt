@@ -33,7 +33,7 @@ fun PeopleOrbit(people: List<PersonSpend>, onPick: (PersonSpend) -> Unit) {
     val biggest = take.maxOf { it.totalPaise }.coerceAtLeast(1L)
     PastelCard(Pastel.LILAC, Modifier.fillMaxWidth().enter()) {
         Text("Sent to people", style = MaterialTheme.typography.titleSmall)
-        Text(rupees(rolling(people.sumOf { it.totalPaise })), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Text(rupees(rolling(people.sumOf { it.totalPaise })), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             take.forEachIndexed { i, p ->
@@ -49,7 +49,7 @@ fun PeopleOrbit(people: List<PersonSpend>, onPick: (PersonSpend) -> Unit) {
                     Box(
                         Modifier.size(56.dp).background(DonutColors[i % DonutColors.size], CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Text(p.name.take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                    ) { Text(p.name.take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
                     Text(p.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
@@ -86,7 +86,7 @@ fun RepeatsCard(items: List<Recurring>, onPick: (Recurring) -> Unit) {
     val turn by animateFloatAsState(if (expanded) 180f else 0f, spring(dampingRatio = .5f), label = "arrow")
     PastelCard(Pastel.YELLOW, Modifier.fillMaxWidth().enter().animateContentSize(spring(dampingRatio = .75f, stiffness = Spring.StiffnessMediumLow))) {
         Text("Repeats every month", style = MaterialTheme.typography.titleSmall)
-        Text(rupees(rolling(items.sumOf { it.amountPaise })) + " a month", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text(rupees(rolling(items.sumOf { it.amountPaise })) + " a month", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         Text("${items.size} payments · $soon due in 7 days", style = MaterialTheme.typography.bodySmall)
         shown.forEachIndexed { i, r -> key(r.merchant) {
             val days = wait(r.day)
@@ -106,7 +106,7 @@ fun RepeatsCard(items: List<Recurring>, onPick: (Recurring) -> Unit) {
                         color = if (days <= 3) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(rupees(r.amountPaise), fontWeight = FontWeight.ExtraBold)
+                Text(rupees(r.amountPaise), fontWeight = FontWeight.SemiBold)
             }
         } }
         if (sorted.size > 3) Row(
@@ -136,6 +136,6 @@ private fun DueRing(days: Int, length: Int, index: Int) {
             drawArc(ink.copy(alpha = .12f), 0f, 360f, false, style = line)
             drawArc(hot, -90f, sweep, false, style = line)
         }
-        Text("$days", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Text("$days", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

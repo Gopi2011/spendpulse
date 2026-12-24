@@ -28,7 +28,7 @@ fun CategoryHeader(onClick: (() -> Unit)? = null) {
     val wave by rememberInfiniteTransition(label = "header")
         .animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "headerPhase")
     PastelCard(Pastel.LILAC, Modifier.fillMaxWidth(), onClick = onClick) {
-        Text("Categories", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Categories", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text(
             "${infos.size} categories \u00b7 ${infos.sumOf { it.subs.size }} sub-categories",
             style = MaterialTheme.typography.bodyMedium

@@ -123,7 +123,7 @@ fun BudgetCategoryCard(
                 }
             }
             Button(onBudget, Modifier.fillMaxWidth().height(48.dp).bouncy(), shape = CircleShape) {
-                Text(if (limit == null) "Set budget" else "Change budget", fontWeight = FontWeight.ExtraBold)
+                Text(if (limit == null) "Set budget" else "Change budget", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -159,7 +159,7 @@ private fun SubLine(sub: SubSpend, category: String, total: Long, limit: Long?, 
                         else -> "${rupees(limit - sub.paise)} left of ${rupees(limit)}"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (over) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (over) FontWeight.Medium else FontWeight.Normal,
                     color = if (over) red else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -176,7 +176,7 @@ private fun SubLine(sub: SubSpend, category: String, total: Long, limit: Long?, 
                 Modifier.padding(start = 10.dp).clip(CircleShape)
                     .background(if (limit == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
-                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
                 color = if (limit == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
             )
         }
@@ -211,10 +211,10 @@ fun OverallBudgetCard(spent: Long, limit: Long?, daysLeft: Int, onClick: () -> U
         spring(dampingRatio = .75f, stiffness = Spring.StiffnessVeryLow), label = "overall"
     )
     PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().enter().sheen(), onClick) {
-        Text("OVERALL", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+        Text("OVERALL", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium)
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(rupees(rolling(spent)), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(rupees(rolling(spent)), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(
                     when {
                         limit == null -> "Tap to set a monthly budget"

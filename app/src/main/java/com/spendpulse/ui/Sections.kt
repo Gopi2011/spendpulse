@@ -56,7 +56,7 @@ fun BankChargesCard(vm: MainViewModel, onSeeAll: () -> Unit) {
     val sweep = grow(200)
     PastelCard(Pastel.PINK, Modifier.fillMaxWidth().enter().pressable { vm.query.value = TxnParser.CHARGE_PREFIX; onSeeAll() }) {
         Text("Taken by your bank this year", style = MaterialTheme.typography.titleSmall)
-        Text(rupees2(total), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text(rupees2(total), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
         Text("in fees and penalties, not things you bought", style = MaterialTheme.typography.bodySmall)
         Row(
             Modifier.padding(vertical = 12.dp).fillMaxWidth(sweep.coerceAtLeast(.01f)).height(16.dp).clip(CircleShape),
@@ -71,7 +71,7 @@ fun BankChargesCard(vm: MainViewModel, onSeeAll: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).background(DonutColors[i % DonutColors.size], CircleShape))
                     Text("$kind  \u00d7 $n", Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                    Text(rupees2(sum), fontWeight = FontWeight.ExtraBold)
+                    Text(rupees2(sum), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -97,7 +97,7 @@ fun EmisCard(vm: MainViewModel, d: Dashboard) {
 
     PastelCard(Pastel.BLUE, Modifier.fillMaxWidth().enter().animateContentSize(spring(dampingRatio = .75f, stiffness = Spring.StiffnessMediumLow))) {
         Text("EMIs running", style = MaterialTheme.typography.titleSmall)
-        if (monthly > 0) Text(rupees(rolling(monthly)) + " a month", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        if (monthly > 0) Text(rupees(rolling(monthly)) + " a month", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         shown.forEach { e -> key(e) {
             val done = EmiMath.elapsed(e.startYear, e.startMonth, e.months, nowY, nowMo)
             val left = (e.months - done).coerceAtLeast(0)
@@ -109,7 +109,7 @@ fun EmisCard(vm: MainViewModel, d: Dashboard) {
             SoftRow(Modifier.padding(top = 10.dp).enter(1)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Text(e.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${rupees(e.monthlyPaise)}/mo", fontWeight = FontWeight.ExtraBold)
+                    Text("${rupees(e.monthlyPaise)}/mo", fontWeight = FontWeight.SemiBold)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(e.months.coerceIn(1, 24)) { m ->
@@ -174,7 +174,7 @@ fun TopMerchants(items: List<Pair<String, Long>>) {
                             .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                             .background(DonutColors[rank % DonutColors.size]),
                         contentAlignment = Alignment.Center
-                    ) { Text("${rank + 1}", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                    ) { Text("${rank + 1}", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
                 }
             }
         }
@@ -182,7 +182,7 @@ fun TopMerchants(items: List<Pair<String, Long>>) {
             SoftRow(Modifier.padding(top = 8.dp).enter(i + 1)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Text("${i + 4}. $name", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(rupees(value), fontWeight = FontWeight.ExtraBold)
+                    Text(rupees(value), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

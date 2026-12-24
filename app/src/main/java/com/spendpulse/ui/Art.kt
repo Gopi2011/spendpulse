@@ -17,13 +17,14 @@ import androidx.compose.ui.unit.dp
 import com.spendpulse.R
 
 /** Small chunky objects, rendered in 3D and shipped as small pictures. */
-enum class Art { WALLET, CUP, BAG, CAR, HOUSE, COINS, FILM, RECEIPT, LOCK, BELL, PALETTE, FOLDER, BASKET, BILL, MEDKIT }
+enum class Art { WALLET, CUP, BAG, CAR, HOUSE, COINS, FILM, RECEIPT, LOCK, BELL, PALETTE, FOLDER, BASKET, BILL, MEDKIT, FOOD }
 
 fun artFor(category: String): Art {
     val c = category.lowercase()
     fun has(vararg k: String) = k.any { c.contains(it) }
     return when {
-        has("food", "dining", "coffee", "restaurant") -> Art.CUP
+        has("coffee") -> Art.CUP
+        has("food", "dining", "restaurant") -> Art.FOOD
         has("grocer") -> Art.BASKET
         has("shop", "cloth") -> Art.BAG
         has("health", "medical") -> Art.MEDKIT
@@ -61,6 +62,7 @@ fun ArtView(art: Art, modifier: Modifier = Modifier, float: Boolean = true, dela
     val picture = when (art) {
         Art.WALLET -> R.drawable.art_wallet
         Art.CUP -> R.drawable.art_cup
+        Art.FOOD -> R.drawable.art_food
         Art.BAG -> R.drawable.art_bag
         Art.CAR -> R.drawable.art_car
         Art.HOUSE -> R.drawable.art_house

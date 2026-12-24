@@ -129,15 +129,22 @@ fun scanUpi(ctx: Context, onResult: (UpiTarget) -> Unit) {
     }
 }
 
+/** The UPI app Scan & pay picks first. Null means the first one installed. */
+internal object UpiChoice {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("app", Context.MODE_PRIVATE)
+    fun get(ctx: Context): String? = prefs(ctx).getString("default_upi", null)
+    fun set(ctx: Context, pkg: String?) = prefs(ctx).edit().putString("default_upi", pkg).apply()
+}
+
 /** Also named in the manifest's <queries>, so Android lets us see them. */
 private val knownUpiApps = listOf(
     "com.google.android.apps.nbu.paisa.user", "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp"
 )
 
-private data class UpiApp(val pkg: String, val label: String)
+internal data class UpiApp(val pkg: String, val label: String)
 
 /** The installed apps that can take a UPI payment. */
-private fun upiApps(ctx: Context): List<UpiApp> {
+internal fun upiApps(ctx: Context): List<UpiApp> {
     val pm = ctx.packageManager
     val answering = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
         .map { UpiApp(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
@@ -177,7 +184,7 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val cats by CategoryStore.all.collectAsState()
     val apps = remember { upiApps(ctx) }
-    var app by remember { mutableStateOf(apps.firstOrNull()) }
+    var app by remember { mutableStateOf(apps.firstOrNull { it.pkg == UpiChoice.get(ctx) } ?: apps.firstOrNull()) }
     var category by remember { mutableStateOf("Other") }
     var note by remember { mutableStateOf("") }
     val name = target.name ?: target.vpa
@@ -194,7 +201,7 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
             ) {
                 val ink = MaterialTheme.colorScheme.onPrimaryContainer
                 PayeeMark(name)
-                Text(name, color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text(name, color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 if (target.name != null) Text(target.vpa, color = ink, style = MaterialTheme.typography.bodySmall)
                 Text(
                     target.amountPaise?.let { "QR amount: \u20b9" + String.format(java.util.Locale.US, "%.2f", it / 100.0) }
@@ -242,7 +249,7 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape
-            ) { Text(app?.let { "Copy ID & open ${it.label}" } ?: "Copy UPI ID", fontWeight = FontWeight.ExtraBold) }
+            ) { Text(app?.let { "Copy ID & open ${it.label}" } ?: "Copy UPI ID", fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -262,7 +269,7 @@ private fun PayeeMark(name: String) {
         Box(Modifier.size(64.dp).clip(CircleShape).background(ring), contentAlignment = Alignment.Center) {
             Text(
                 name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -280,7 +287,7 @@ private fun PickTile(label: String, on: Boolean, modifier: Modifier, onClick: ()
         icon()
         Text(
             label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp)
+            fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp)
         )
     }
 }

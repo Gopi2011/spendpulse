@@ -143,7 +143,7 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
                         )
                         Text(
                             rupees(rolling(if (base > 0) abs(base - aside) else aside)),
-                            fontSize = 34.sp, fontWeight = FontWeight.ExtraBold
+                            fontSize = 34.sp, fontWeight = FontWeight.SemiBold
                         )
                     }
                     ArtView(Art.COINS, Modifier.size(78.dp), delayMs = 500)
@@ -208,7 +208,7 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
             Modifier.fillMaxWidth().padding(vertical = 12.dp).height(54.dp).rise(650)
                 .graphicsLayer { scaleX = beat.value; scaleY = beat.value },
             shape = CircleShape
-        ) { Text("Save my plan", fontWeight = FontWeight.Bold) }
+        ) { Text("Save my plan", fontWeight = FontWeight.Medium) }
     }
 }
 
@@ -254,11 +254,11 @@ private fun PlanSaved(d: Dashboard, plan: Plan, onDone: () -> Unit) {
             PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().rise(0)) {
                 Text(
                     "PLAN SAVED", Modifier.fillMaxWidth(), fontSize = 12.sp, letterSpacing = 1.5.sp,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                    fontWeight = FontWeight.Medium, textAlign = TextAlign.Center
                 )
                 Text(
                     rupees(s.income), Modifier.fillMaxWidth(), fontSize = 40.sp,
-                    fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
                 )
                 Text(
                     "income, sorted into jars", Modifier.fillMaxWidth(),
@@ -290,7 +290,7 @@ private fun PlanSaved(d: Dashboard, plan: Plan, onDone: () -> Unit) {
             ) {
                 val ink = MaterialTheme.colorScheme.onPrimary
                 Text(if (over) "Over your plan by" else "Left to spend", color = ink, style = MaterialTheme.typography.bodySmall)
-                Text(rupees(abs(s.leftToSpend)), color = ink, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
+                Text(rupees(abs(s.leftToSpend)), color = ink, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
                 if (d.isCurrentMonth && !over) Text(
                     "${rupees(s.leftToSpend / d.daysLeft.coerceAtLeast(1))} a day for the next ${d.daysLeft} " +
                         (if (d.daysLeft == 1) "day" else "days"),
@@ -299,7 +299,7 @@ private fun PlanSaved(d: Dashboard, plan: Plan, onDone: () -> Unit) {
             }
         }
         Button(onDone, Modifier.fillMaxWidth().height(54.dp), shape = CircleShape) {
-            Text("Done", fontWeight = FontWeight.Bold)
+            Text("Done", fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -341,7 +341,7 @@ private fun Jar(item: PlanItem, color: Color, level: Float, delayMs: Int, modifi
         Box(Modifier.fillMaxWidth().height(116.dp).border(3.dp, ink, shape).clip(shape), Alignment.BottomCenter) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(fill.value.coerceIn(0f, 1f)).background(color))
         }
-        Text(item.name, Modifier.padding(top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(rupees(item.paise), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(item.name, Modifier.padding(top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(rupees(item.paise), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

@@ -33,7 +33,7 @@ fun ReviewCard(vm: MainViewModel) {
                     CountBadge(waiting.size)
                     Text(
                         if (waiting.size == 1) "message to check" else "messages to check",
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium
                     )
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -74,7 +74,7 @@ private fun CountBadge(count: Int) {
         Modifier.size(34.dp).graphicsLayer { scaleX = beat.value; scaleY = beat.value }
             .background(MaterialTheme.colorScheme.onSurface, CircleShape),
         contentAlignment = Alignment.Center
-    ) { Text("$count", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold) }
+    ) { Text("$count", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Medium) }
 }
 
 @Composable
@@ -87,7 +87,7 @@ private fun ReviewRow(item: ReviewItem, vm: MainViewModel) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(item.merchant, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text((if (item.isDebit) "\u2212" else "+") + rupees(item.paise), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+            Text((if (item.isDebit) "\u2212" else "+") + rupees(item.paise), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         Text(
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.at)),

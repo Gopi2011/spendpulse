@@ -83,7 +83,7 @@ private fun Segment(label: String, on: Boolean, modifier: Modifier, onClick: () 
         modifier.graphicsLayer { scaleX = scale; scaleY = scale }.pressable(onClick)
             .clip(CircleShape).background(back).padding(vertical = 11.dp),
         contentAlignment = Alignment.Center
-    ) { Text(label, color = ink, fontWeight = FontWeight.ExtraBold) }
+    ) { Text(label, color = ink, fontWeight = FontWeight.SemiBold) }
 }
 
 private class LoanType(val name: String, val icon: ImageVector, val color: Color)
@@ -132,7 +132,7 @@ private fun PickTile(label: String, on: Boolean, order: Int, tint: Color, onClic
         mark()
         Text(
             label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
             textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
         )
     }
@@ -282,7 +282,7 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Filled.Check, null, Modifier.size(52.dp)) }
                     }
-                    Text("Saved", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Text("Saved", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
             } else Column(
                 Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 18.dp).padding(bottom = 28.dp),
@@ -291,7 +291,7 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                 Rise(0) {
                     Text(
                         if (old != null) "Edit" else if (emi) "New EMI" else "New subscription",
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold
                     )
                     if (old == null) Row(
                         Modifier.padding(top = 10.dp).fillMaxWidth().clip(CircleShape)
@@ -334,8 +334,8 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                                 }
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(title, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(rupees(shown), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(rupees(shown), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(date?.let { "Next due " + it.format(editorDay) } ?: "Pick a due date", style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -345,7 +345,7 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                                 val paid = already.coerceIn(0, total)
                                 PaidRing(paid.toFloat() / total)
                                 Column {
-                                    Text("$paid of $total paid", fontWeight = FontWeight.ExtraBold)
+                                    Text("$paid of $total paid", fontWeight = FontWeight.SemiBold)
                                     Text("${rupees(paise * (total - paid))} left, ${total - paid} months", style = MaterialTheme.typography.labelMedium)
                                     Text("Total ${rupees(paise * total)}", style = MaterialTheme.typography.labelMedium)
                                 }
@@ -486,7 +486,7 @@ internal fun DueEditor(item: DueItem?, suggestion: Recurring?, startKind: DueKin
                         modifier = Modifier.fillMaxWidth().height(56.dp).graphicsLayer { scaleX = grow; scaleY = grow }.bouncy()
                     ) {
                         AnimatedContent(missing ?: if (emi) "Save EMI" else "Save subscription", label = "saveText") {
-                            Text(it, fontWeight = FontWeight.ExtraBold)
+                            Text(it, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }

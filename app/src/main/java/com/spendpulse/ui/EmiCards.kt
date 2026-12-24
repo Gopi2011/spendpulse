@@ -45,7 +45,7 @@ fun EmiDialog(t: Txn, vm: MainViewModel, onDone: () -> Unit) {
                 }
                 Text(
                     "${rupees(monthly)} a month",
-                    fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp)
                 )
                 Text("Count it under", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))

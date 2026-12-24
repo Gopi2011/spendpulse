@@ -36,7 +36,7 @@ fun QuickBubble(art: QuickArt, label: String, tone: Pastel, modifier: Modifier, 
         Box(Modifier.size(72.dp).clip(CircleShape).background(tone.color), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(40.dp)) { drawQuick(art, t, ink) }
         }
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
     }
 }
 

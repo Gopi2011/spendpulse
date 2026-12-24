@@ -117,7 +117,7 @@ internal fun BudgetScreen(
                                 }
                                 Text(
                                     rupees(rolling(spent)), Modifier.padding(top = 12.dp),
-                                    fontSize = 30.sp, fontWeight = FontWeight.ExtraBold
+                                    fontSize = 30.sp, fontWeight = FontWeight.SemiBold
                                 )
                                 Text("spent this month", style = MaterialTheme.typography.bodySmall)
                                 Text(
@@ -167,7 +167,7 @@ internal fun BudgetScreen(
                             { saved = true; onSave(amount / 100.0) },
                             Modifier.fillMaxWidth().height(54.dp).bouncy(),
                             enabled = !saved && amount > 0, shape = CircleShape
-                        ) { Text(if (limit == null) "Set budget" else "Save budget", fontWeight = FontWeight.ExtraBold) }
+                        ) { Text(if (limit == null) "Set budget" else "Save budget", fontWeight = FontWeight.SemiBold) }
                         if (limit != null) TextButton({ onRemove(); onClose() }, enabled = !saved) { Text("Remove budget") }
                     }
                 }
@@ -198,7 +198,7 @@ private fun SubPlanCard(category: String, name: String, amount: Long, parentLimi
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(18.dp)
     ) {
-        Text("$category plan".uppercase(), fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+        Text("$category plan".uppercase(), fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium)
         Text(
             when {
                 parentLimit == null -> "${rupees(planned)} planned"
@@ -234,7 +234,7 @@ private fun SubPlanCard(category: String, name: String, amount: Long, parentLimi
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).clip(CircleShape).background(color))
                 Text(label, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                Text(rupees(paise), fontWeight = FontWeight.ExtraBold)
+                Text(rupees(paise), fontWeight = FontWeight.SemiBold)
             }
         }
         if (parentLimit == null) Text(

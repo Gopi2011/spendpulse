@@ -66,7 +66,7 @@ fun ActivityFilters(
                                 else Icon(Icons.Filled.SwapVert, null, hop.size(22.dp), tint = if (on) c.onSurface else c.onSurfaceVariant)
                                 Text(
                                     f.label, style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                                     color = if (on) c.onSurface else c.onSurfaceVariant
                                 )
                             }

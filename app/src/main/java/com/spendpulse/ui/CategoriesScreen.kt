@@ -70,7 +70,7 @@ fun SubTile(sub: SubCategory, brand: Boolean, selected: Boolean, order: Int = 0,
     ) {
         val domain = if (brand && MerchantIcons.enabled) brandDomains[sub.name] else null
         val fallback: @Composable () -> Unit = {
-            if (brand && sub.name in brandDomains) Text(sub.name.take(1), fontWeight = FontWeight.ExtraBold, color = tint)
+            if (brand && sub.name in brandDomains) Text(sub.name.take(1), fontWeight = FontWeight.SemiBold, color = tint)
             else Icon(sub.icon, null, Modifier.size(24.dp), tint = tint)
         }
         Box(
@@ -88,7 +88,7 @@ fun SubTile(sub: SubCategory, brand: Boolean, selected: Boolean, order: Int = 0,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp)
         )
-        if (spent > 0) Text(rupees(spent), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1)
+        if (spent > 0) Text(rupees(spent), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
     }
 }
 
@@ -150,10 +150,10 @@ private fun CategoryCard(info: CategoryInfo, subs: List<SubCategory>, payments: 
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OrbitIcon(info.icon, tint)
             Column(Modifier.weight(1f).pressable { onOpen(info.name) }.padding(horizontal = 12.dp)) {
-                Text(info.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text(info.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(info.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (total > 0) Text(rupees(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+            if (total > 0) Text(rupees(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             IconButton(onEdit) { Icon(Icons.Filled.Edit, "Edit ${info.name}", Modifier.size(20.dp)) }
         }
         if (subs.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.padding(top = 4.dp)) {

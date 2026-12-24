@@ -58,6 +58,13 @@ object AmountMask {
         prefs = p
         hidden = p.getBoolean("hidden", false)
     }
+    /** Start every fresh launch with amounts hidden. */
+    var hideOnOpen: Boolean
+        get() = prefs?.getBoolean("hide_on_open", false) ?: false
+        set(value) { prefs?.edit()?.putBoolean("hide_on_open", value)?.apply() }
+
+    fun applyOnOpen() { if (hideOnOpen) hidden = true }
+
     fun toggle() {
         hidden = !hidden
         prefs?.edit()?.putBoolean("hidden", hidden)?.apply()
@@ -279,7 +286,7 @@ fun MonthCalendar(d: Dashboard, onDay: (Int) -> Unit) {
                                 Text(
                                     day.toString(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
+                                    fontWeight = if (isPeak) FontWeight.Medium else FontWeight.Normal,
                                     color = when {
                                         ahead -> MaterialTheme.colorScheme.outline
                                         isPeak -> MaterialTheme.colorScheme.onPrimary
@@ -312,7 +319,7 @@ fun MonthCalendar(d: Dashboard, onDay: (Int) -> Unit) {
 private fun MiniStat(label: String, value: String, modifier: Modifier) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -351,7 +358,7 @@ fun CategoryRanked(byCategory: List<Pair<String, Long>>, total: Long, onPick: (S
                             Text(name)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(rupees(v), fontWeight = FontWeight.Bold)
+                            Text(rupees(v), fontWeight = FontWeight.Medium)
                             Spacer(Modifier.width(7.dp))
                             Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
