@@ -87,7 +87,7 @@ val LocalPayeeNames = compositionLocalOf<Map<String, String>> { emptyMap() }
 /** What to call this payment's payee on screen: the user's name for it, else the alert's. */
 @Composable
 fun payeeName(t: Txn): String =
-    LocalPayeeNames.current[t.vpa ?: t.merchant.lowercase()] ?: t.merchant
+    com.spendpulse.data.Payee.label(t, LocalPayeeNames.current) ?: com.spendpulse.data.Payee.clean(t.merchant)
 
 @Composable
 fun AppRoot(vm: MainViewModel, lock: AppLock, activity: FragmentActivity, onLockNow: () -> Unit) {
@@ -427,7 +427,6 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
     val subs by vm.recurring.collectAsStateWithLifecycle()
     var note by remember(t.id) { mutableStateOf(t.note) }
     var personName by remember(t.id) { mutableStateOf("") }
-    var askRule by remember(t.id) { mutableStateOf<String?>(null) }
     var emiOpen by remember(t.id) { mutableStateOf(false) }
     var confirmDelete by remember(t.id) { mutableStateOf(false) }
     var editOpen by remember(t.id) { mutableStateOf(false) }
@@ -454,6 +453,12 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
             }
 
             SheetLabel("Category")
+            if (t.vpa != null || !t.merchant.equals("Unknown", ignoreCase = true) && !t.merchant.equals("Cash", ignoreCase = true)) Text(
+                "A change here updates every payment to this payee, past and future.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
             val allCats by CategoryStore.all.collectAsState()
             var adding by remember { mutableStateOf(false) }
             var newCat by remember { mutableStateOf("") }
@@ -470,7 +475,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 allCats.forEach { c ->
                     FilterChip(
                         selected = c == t.category, shape = CircleShape, label = { Text(c) },
-                        onClick = { if (c != t.category) askRule = c }
+                        onClick = { if (c != t.category) vm.setCategory(t, c, true) }
                     )
                 }
                 FilterChip(
@@ -488,7 +493,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     Button(
                         {
                             val made = CategoryStore.add(newCat)
-                            if (made.isNotEmpty()) { newCat = ""; adding = false; if (made != t.category) askRule = made }
+                            if (made.isNotEmpty()) { newCat = ""; adding = false; if (made != t.category) vm.setCategory(t, made, true) }
                         },
                         shape = CircleShape
                     ) { Text("Add") }
@@ -536,7 +541,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 val fresh = allCats.none { it.equals(hinted, true) }
                 Spacer(Modifier.height(10.dp))
                 Button(
-                    { askRule = CategoryStore.add(hinted) },
+                    { vm.setCategory(t, CategoryStore.add(hinted), true) },
                     shape = CircleShape
                 ) { Text((if (fresh) "Create \u201C" else "Use \u201C") + hinted + "\u201D") }
                 Text(
@@ -625,16 +630,6 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
             }
             if (emiOpen) EmiDialog(t, vm) { emiOpen = false; onDismiss() }
         }
-    }
-
-    askRule?.let { c ->
-        AlertDialog(
-            onDismissRequest = { askRule = null },
-            title = { Text("Change category to $c?") },
-            text = { Text("Always categorize payments to ${payeeName(t)} as $c?") },
-            confirmButton = { TextButton({ vm.setCategory(t, c, true); askRule = null }) { Text("Always") } },
-            dismissButton = { TextButton({ vm.setCategory(t, c, false); askRule = null }) { Text("Just this one") } }
-        )
     }
 }
 

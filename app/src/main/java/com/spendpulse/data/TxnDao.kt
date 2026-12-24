@@ -45,9 +45,6 @@ interface TxnDao {
     @Query("UPDATE transactions SET category = :to WHERE category = :from")
     suspend fun renameCategory(from: String, to: String)
 
-    @Query("UPDATE transactions SET category = :c, subCategory = CASE WHEN category = :c THEN subCategory ELSE NULL END WHERE LOWER(merchant) = LOWER(:m)")
-    suspend fun recategorize(m: String, c: String)
-
     /*
      * One column at a time. Writing a whole row from a copy the screen is holding meant two
      * edits in quick succession (a note, then a category) each put back the other's old
@@ -103,14 +100,4 @@ interface TxnDao {
               WHERE note = :note
               AND ((vpa IS NOT NULL AND LOWER(vpa) = LOWER(:key)) OR LOWER(merchant) = LOWER(:key))""")
     suspend fun includePayee(key: String, note: String)
-
-    /**
-     * The category this payee was last given, by the user or by a rule, so a repeat payment
-     * gets it automatically. "Other" is not an answer worth repeating.
-     */
-    @Query("""SELECT category FROM transactions
-              WHERE category != 'Other'
-              AND ((:vpa IS NOT NULL AND vpa = :vpa) OR LOWER(merchant) = LOWER(:merchant))
-              ORDER BY timestamp DESC LIMIT 1""")
-    suspend fun lastCategoryFor(merchant: String, vpa: String?): String?
 }

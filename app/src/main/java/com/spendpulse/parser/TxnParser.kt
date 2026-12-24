@@ -191,6 +191,12 @@ object TxnParser {
         RegexOption.IGNORE_CASE
     )
 
+    /** Alerts that put the name where the general rules cannot see it. */
+    private val namedRx = listOf(
+        Regex("""linked to mobile [0-9Xx*]+-\s*([A-Za-z][A-Za-z .]{2,30}?)\s*[(.]""", RegexOption.IGNORE_CASE),
+        Regex(""";\s*([A-Za-z][A-Za-z .&]{2,30}?)\s+credited\b""", RegexOption.IGNORE_CASE)
+    )
+
     fun looksLikeSelfTransfer(text: String) = selfTransferRx.containsMatchIn(text)
 
     /**
@@ -414,7 +420,10 @@ object TxnParser {
         val payer = if (toYou) payerRx.find(text)?.groupValues?.get(1)?.trim() else null
         val merchant = if (charge != null) "$CHARGE_PREFIX \u00b7 $charge"
             else if (payer != null) titleIfLower(payer)
-            else merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
+            else com.spendpulse.data.Payee.clean(
+                namedRx.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1)?.trim() }
+                    ?: merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
+            ).let { if (vpa != null) titleIfLower(it) else it }
 
         // Treat it as a person when the handle is a phone number, when the payee itself is one,
         // or when there is a UPI handle and no known shop name behind it.

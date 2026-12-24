@@ -118,7 +118,7 @@ object PdfReport {
             rows.forEach { t ->
                 room(18f) { heading() }
                 c.drawText(day.format(Date(t.timestamp)), LEFT, y, text)
-                val name = (names[t.vpa ?: t.merchant.lowercase()] ?: t.merchant) + if (t.excluded) " (not counted)" else ""
+                val name = (Payee.label(t, names) ?: Payee.clean(t.merchant)) + if (t.excluded) " (not counted)" else ""
                 c.drawText(fit(name, 220f, text), 110f, y, text)
                 c.drawText(fit(t.category, 110f, text), 340f, y, text)
                 val amount = if (t.isDebit) money(t.amountPaise) else "+" + money(t.amountPaise)

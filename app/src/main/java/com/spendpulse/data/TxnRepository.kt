@@ -63,8 +63,35 @@ class TxnRepository(
     private suspend fun chooseCategory(merchant: String, vpa: String?): String {
         val map = ruleMap()
         map[merchant.lowercase()]?.let { return it }
-        if (merchant != "Unknown") dao.lastCategoryFor(merchant, vpa)?.let { return it }
+        // "Other" is not an answer worth repeating.
+        history(merchant, vpa).firstOrNull { it.category != "Other" }?.let { return it.category }
         return Categorizer.categorize(merchant, map)
+    }
+
+    /** Every saved payment to this payee, newest first. */
+    private suspend fun history(merchant: String, vpa: String?): List<Txn> =
+        if (!Payee.isNamed(merchant) && vpa == null) emptyList()
+        else dao.allOnce().filter { Payee.same(merchant, vpa, it.merchant, it.vpa) }
+
+    private suspend fun chooseSub(merchant: String, vpa: String?, category: String): String? =
+        history(merchant, vpa).firstOrNull { it.category == category && it.subCategory != null }?.subCategory
+
+    /**
+     * Payments saved as new before their payee was recognised take the category already given
+     * to that payee. Only unfiled ones are touched. Returns how many were filled.
+     */
+    suspend fun fillFromKnownPayees(): Int = ingestLock.withLock {
+        val all = dao.allOnce()
+        val filed = all.filter { it.category != "Other" }
+        var count = 0
+        for (t in all.filter { it.category == "Other" && it.subCategory == null }) {
+            if (!Payee.isNamed(t.merchant) && t.vpa == null) continue
+            val known = filed.firstOrNull { Payee.same(t.merchant, t.vpa, it.merchant, it.vpa) } ?: continue
+            dao.setCategory(t.id, known.category)
+            known.subCategory?.let { dao.setSubCategory(t.id, it) }
+            count++
+        }
+        count
     }
 
     /**
@@ -120,10 +147,11 @@ class TxnRepository(
         if (source == Source.IMPORT && DeletedTxns.matches(p.amountPaise, p.isDebit, p.utr, smsId, now, WINDOW_MS)) return false
         // A category and note the user picked when they scanned this payee's QR to pay.
         val pending = if (source != Source.IMPORT) PendingLabels.take(p.vpa) else null
+        val category = pending?.category ?: chooseCategory(p.merchant, p.vpa)
         val fresh = Txn(
             amountPaise = p.amountPaise, isDebit = p.isDebit, merchant = p.merchant,
             account = p.account, utr = p.utr, timestamp = now,
-            category = pending?.category ?: chooseCategory(p.merchant, p.vpa), source = source, smsId = smsId,
+            category = category, subCategory = chooseSub(p.merchant, p.vpa, category), source = source, smsId = smsId,
             note = pending?.note.orEmpty(),
             vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )
@@ -181,12 +209,14 @@ class TxnRepository(
                 known++
                 continue
             }
+            val category = chooseCategory(r.description, null)
             used.add(
                 dao.insert(
                     Txn(
                         amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = r.description,
                         utr = r.reference, timestamp = r.timestamp,
-                        category = chooseCategory(r.description, null), source = Source.IMPORT
+                        category = category, subCategory = chooseSub(r.description, null, category),
+                        source = Source.IMPORT
                     )
                 )
             )
@@ -231,11 +261,12 @@ class TxnRepository(
         category: String? = null, subCategory: String? = null
     ) {
         val m = merchant.ifBlank { "Cash" }
+        val chosen = category ?: Categorizer.categorize(m, ruleMap())
         dao.insert(
             Txn(
                 amountPaise = amountPaise, isDebit = true, merchant = m,
                 timestamp = whenMillis,
-                category = category ?: Categorizer.categorize(m, ruleMap()), subCategory = subCategory,
+                category = chosen, subCategory = subCategory ?: chooseSub(m, null, chosen),
                 source = Source.MANUAL
             )
         )
@@ -243,11 +274,13 @@ class TxnRepository(
 
     /** The user says a listed message was a payment: saved as it stands, with no duplicate check. */
     suspend fun addReviewed(item: ReviewItem) = ingestLock.withLock {
+        val category = chooseCategory(item.merchant, null)
         val id = dao.insert(
             Txn(
                 amountPaise = item.paise, isDebit = item.isDebit, merchant = item.merchant,
                 account = item.account, utr = item.utr, timestamp = item.at,
-                category = chooseCategory(item.merchant, null), source = item.source, bank = item.bank
+                category = category, subCategory = chooseSub(item.merchant, null, category),
+                source = item.source, bank = item.bank
             )
         )
         ReviewInbox.remove(item.id)
@@ -273,16 +306,33 @@ class TxnRepository(
         )
     }
 
-    /** remember = true also saves a rule and recategorizes every payment to the same merchant. */
+    /**
+     * remember = true refiles every past payment to the same payee and saves rules for future
+     * ones. A sub-category belongs to its category, so it is kept only while that stays.
+     */
     suspend fun setCategory(t: Txn, category: String, remember: Boolean) {
         dao.setCategory(t.id, category)
-        if (remember && t.merchant != "Unknown") {
-            rules.upsert(CategoryRule(t.merchant.lowercase(), category))
-            dao.recategorize(t.merchant, category)
-        }
+        if (remember) fileAllLike(t.id)
     }
 
-    suspend fun setSubCategory(t: Txn, sub: String?) = dao.setSubCategory(t.id, sub)
+    /** Applies to every payment to the same payee, past and future. Null clears it. */
+    suspend fun setSubCategory(t: Txn, sub: String?) {
+        dao.setSubCategory(t.id, sub)
+        fileAllLike(t.id)
+    }
+
+    /** Gives the payee's other payments the category and sub-category this one now has. */
+    private suspend fun fileAllLike(id: Long) {
+        val now = dao.byId(id) ?: return
+        val all = history(now.merchant, now.vpa)
+        for (x in all) {
+            dao.setCategory(x.id, now.category)
+            dao.setSubCategory(x.id, now.subCategory)
+        }
+        // A rule under an old spelling would otherwise keep the old answer.
+        all.map { it.merchant }.filter(Payee::isNamed).map { it.lowercase() }.distinct()
+            .forEach { rules.upsert(CategoryRule(it, now.category)) }
+    }
 
     /** A user-made category goes; what was filed under it is kept, under Other. */
     suspend fun deleteCategory(name: String) {

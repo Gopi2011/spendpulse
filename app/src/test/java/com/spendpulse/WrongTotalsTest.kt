@@ -34,7 +34,6 @@ class WrongTotalsTest {
         override suspend fun bySmsId(id: Long) = rows.firstOrNull { it.smsId == id }
         override suspend fun deleteRepeatedInboxRows() = 0
         override suspend fun renameCategory(from: String, to: String) {}
-        override suspend fun recategorize(m: String, c: String) {}
         override suspend fun repairParsed(id: Long, account: String?, bank: String?, instrument: Instrument, vpa: String?, isPerson: Boolean, merchant: String) {}
         override fun countBlocking() = rows.size
         override suspend fun setMerchant(id: Long, name: String) {}
@@ -48,7 +47,6 @@ class WrongTotalsTest {
         override suspend fun fillUtr(id: Long, utr: String) {}
         override suspend fun excludePayee(key: String, note: String) {}
         override suspend fun includePayee(key: String, note: String) {}
-        override suspend fun lastCategoryFor(merchant: String, vpa: String?): String? = null
     }
 
     private val rules = object : RuleDao {
