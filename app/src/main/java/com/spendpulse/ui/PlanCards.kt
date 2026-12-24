@@ -5,12 +5,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -144,7 +146,8 @@ fun planSummary(d: Dashboard, plan: Plan): PlanSummary? {
 fun PaydayPlanCard(d: Dashboard) {
     val plan by MoneyPlan.plan.collectAsState()
     var editing by remember { mutableStateOf(false) }
-    if (editing) PlanEditor(plan, d.income) { editing = false }
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
+    if (editing) PlanScreen(d, plan, origin) { editing = false }
     val s = planSummary(d, plan)
 
     PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().enter()) {
@@ -210,7 +213,11 @@ fun PaydayPlanCard(d: Dashboard) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Button({ editing = true }, Modifier.fillMaxWidth().height(50.dp), shape = CircleShape) {
+        Button(
+            { editing = true },
+            Modifier.fillMaxWidth().height(50.dp).onGloballyPositioned { origin = it.boundsInWindow().center },
+            shape = CircleShape
+        ) {
             Text(if (plan.items.isEmpty()) "Make my plan" else "Edit my plan", fontWeight = FontWeight.Bold)
         }
     }
@@ -227,73 +234,6 @@ private fun PlanStat(label: String, value: String, modifier: Modifier) {
 }
 
 
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun PlanEditor(plan: Plan, detectedIncome: Long, onClose: () -> Unit) {
-    var income by remember { mutableStateOf(if (plan.incomePaise > 0) (plan.incomePaise / 100).toString() else "") }
-    val rows = remember { mutableStateListOf<Pair<String, String>>().apply {
-        addAll(plan.items.map { it.name to (it.paise / 100).toString() })
-    } }
-    val presets = listOf("Rent", "Send home", "Savings / SIP", "EMI", "School fees", "Insurance")
-
-    val typedIncome = (income.toLongOrNull() ?: 0L) * 100
-    val base = if (typedIncome > 0) typedIncome else detectedIncome
-    val aside = rows.sumOf { (it.second.toLongOrNull() ?: 0L) * 100 }
-    ModalBottomSheet(
-        onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background
-    ) {
-        Column(Modifier.fillMaxWidth().verticalScrollSafe().padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
-            PastelCard(Pastel.GREEN, Modifier.fillMaxWidth()) {
-                Text("My plan", style = MaterialTheme.typography.titleSmall)
-                Text(if (base > 0) rupees(kotlin.math.abs(base - aside)) else rupees(aside), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    when { base <= 0 -> "set aside"; aside > base -> "more than your income"; else -> "left after setting aside" },
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    income, { income = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                    label = { Text("Monthly income (\u20b9)") }, singleLine = true,
-                    placeholder = { Text(if (detectedIncome > 0) "Leave empty to use ${rupees(detectedIncome)} received" else "e.g. 65000") }
-                )
-                Text("Set aside first", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                rows.forEachIndexed { i, (name, amt) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                        OutlinedTextField(name, { rows[i] = it to amt }, Modifier.weight(1.3f), singleLine = true, placeholder = { Text("Name") })
-                        OutlinedTextField(amt, { rows[i] = name to it.filter(Char::isDigit) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("\u20b9") })
-                        TextButton({ rows.removeAt(i) }) { Text("\u2715") }
-                    }
-                }
-                Text("Add", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                presets.filter { p -> rows.none { it.first.equals(p, true) } }.chunked(3).forEach { line ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        line.forEach { p ->
-                            AssistChip(onClick = { rows.add(p to "") }, label = { Text(p, fontSize = 12.sp) }, shape = CircleShape)
-                        }
-                    }
-                }
-                AssistChip(onClick = { rows.add("" to "") }, label = { Text("+ Other", fontSize = 12.sp) }, shape = CircleShape)
-            Spacer(Modifier.height(12.dp))
-            Button({
-                val items = rows.mapNotNull { (n, a) ->
-                    val amount = a.toLongOrNull() ?: return@mapNotNull null
-                    if (n.isBlank() || amount <= 0) null else PlanItem(n.trim().take(30), amount * 100)
-                }.distinctBy { it.name.lowercase() }
-                MoneyPlan.save(plan.copy(incomePaise = (income.toLongOrNull() ?: 0L) * 100, items = items))
-                onClose()
-            }, Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) { Text("Save my plan", fontWeight = FontWeight.Bold) }
-        }
-    }
-}
-
-/** Scroll for the plan editor when the keyboard is up; Column has no scroll by default. */
-@Composable
-private fun Modifier.verticalScrollSafe(): Modifier =
-    this.verticalScroll(androidx.compose.foundation.rememberScrollState())
 
 /** In the payment sheet: which set-aside this payee pays. Shown only once a plan exists. */
 @Composable
