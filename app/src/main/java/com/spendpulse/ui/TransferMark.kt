@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import com.spendpulse.data.Txn
 
 /** The icon of a transfer's sub-category (Family, Friends and so on), or null for anything else. */
+@Composable
 internal fun transferIcon(t: Txn): ImageVector? =
     if (t.category != "Transfers") null
     else categoryInfo(t.category).subs.firstOrNull { it.name == t.subCategory }?.icon
