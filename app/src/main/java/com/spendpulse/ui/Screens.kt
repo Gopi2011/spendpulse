@@ -685,14 +685,8 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
             )
         }
         item {
-            Row(Modifier.enter(2).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TxnFilter.entries.forEach { f ->
-                    FilterChip(selected = filter == f, onClick = { vm.filter.value = f }, label = { Text(f.label) }, shape = CircleShape)
-                }
-                FilterChip(
-                    selected = everyMonth, onClick = { vm.allTime.value = !everyMonth },
-                    label = { Text("All time") }, shape = CircleShape
-                )
+            Box(Modifier.enter(2)) {
+                ActivityFilters(filter, everyMonth, visible.size, { vm.filter.value = it }, { vm.allTime.value = it })
             }
         }
         if (visible.isEmpty()) item {
