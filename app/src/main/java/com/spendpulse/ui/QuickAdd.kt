@@ -1,5 +1,13 @@
 package com.spendpulse.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -286,15 +294,43 @@ private fun AppIcon(pkg: String) {
     )
 }
 
-/** The three no-typing ways to add a payment, shown as a row under the cash/budget/export row. */
+/** What the + button opens: three no-typing ways to add a payment, and typing it in. */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun QuickCaptureRow(onVoice: (QuickAdd) -> Unit, onBill: (BillGuess) -> Unit, onScanPay: (UpiTarget) -> Unit) {
+fun QuickFan(open: Boolean, vm: MainViewModel, onDismiss: () -> Unit, onManual: () -> Unit) {
     val ctx = LocalContext.current
-    val voice = rememberVoiceAdd(onVoice)
-    val bill = rememberBillScan(onBill)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        QuickTile(QuickArt.MIC, "Say it", Pastel.LILAC, Modifier.weight(1f), voice)
-        QuickTile(QuickArt.BILL, "Scan bill", Pastel.YELLOW, Modifier.weight(1f), bill)
-        QuickTile(QuickArt.QR, "Scan & pay", Pastel.GREEN, Modifier.weight(1f)) { scanUpi(ctx, onScanPay) }
+    // A voice phrase or a scanned bill opens the Add cash sheet already filled in.
+    var prefill by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var payTarget by remember { mutableStateOf<UpiTarget?>(null) }
+    // Kept outside the fan, so the result still arrives after the fan has closed.
+    val voice = rememberVoiceAdd { q -> prefill = (q.amountPaise / 100).toString() to q.merchant }
+    val bill = rememberBillScan { b -> prefill = (b.amountPaise?.let { (it / 100).toString() } ?: "") to (b.merchant ?: "") }
+    fun pick(action: () -> Unit) { onDismiss(); action() }
+
+    BackHandler(enabled = open) { onDismiss() }
+    AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f))
+                .clickable(remember { MutableInteractionSource() }, indication = null) { onDismiss() }
+        ) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 104.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom
+            ) {
+                // The middle two sit higher, so the four read as a fan around the + button.
+                val rise = Modifier.animateEnterExit(enter = slideInVertically { it } + scaleIn(), exit = scaleOut())
+                QuickBubble(QuickArt.MIC, "Say it", Pastel.LILAC, rise) { pick(voice) }
+                QuickBubble(QuickArt.BILL, "Scan bill", Pastel.YELLOW, rise.padding(bottom = 44.dp)) { pick(bill) }
+                QuickBubble(QuickArt.QR, "Scan & pay", Pastel.GREEN, rise.padding(bottom = 44.dp)) {
+                    pick { scanUpi(ctx) { payTarget = it } }
+                }
+                QuickBubble(QuickArt.TYPE, "Type it", Pastel.BLUE, rise) { pick(onManual) }
+            }
+        }
     }
+    prefill?.let { (amt, who) ->
+        AddCashDialog({ prefill = null }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); prefill = null }, amt, who)
+    }
+    payTarget?.let { t -> ScanPayDialog(t) { payTarget = null } }
 }

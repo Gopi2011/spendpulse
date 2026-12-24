@@ -113,6 +113,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
     var changingPin by remember { mutableStateOf(false) }
+    var showFan by remember { mutableStateOf(false) }
     // The Quick Settings tile asks for "Add cash" to open the next time the app is on screen.
     val openCash by QuickAddBus.openCash.collectAsState()
     LaunchedEffect(openCash) { if (openCash) { tab = 0; showAdd = true; QuickAddBus.openCash.value = false } }
@@ -156,6 +157,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
         "Home" to Icons.Filled.Home, "Insights" to Icons.Filled.DateRange, "Activity" to Icons.AutoMirrored.Filled.List,
         "Budgets" to Icons.Filled.PieChart
     )
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -166,7 +168,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
                 onSettings = { tab = 4 }
             ) { AmountMask.toggle() }
         },
-        bottomBar = { FloatingBar(tabs, tab, { tab = it }) { showAdd = true } }
+        bottomBar = { FloatingBar(tabs, tab, { tab = it }) { showFan = true } }
     ) { inner ->
         // Changing tabs has no direction: one screen simply fades into the next.
         AnimatedContent<Int>(
@@ -179,7 +181,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
             CompositionLocalProvider(LocalScrollFlag provides flag) {
                 Box(Modifier.fillMaxSize().nestedScroll(flag)) {
                     when (current) {
-                        0 -> HomeScreen(d, budgets, vm, { showAdd = true }) { tab = it }
+                        0 -> HomeScreen(d, budgets, vm) { tab = it }
                         1 -> InsightsScreen(d, budgets, vm) { tab = it }
                         2 -> ActivityScreen(d, vm)
                         3 -> BudgetsScreen(d, budgets, vm) { tab = 5 }
@@ -194,6 +196,8 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
             }
         }
     }
+    QuickFan(showFan, vm, onDismiss = { showFan = false }) { showAdd = true }
+    }
     if (showAdd) AddCashDialog({ showAdd = false }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); showAdd = false })
     sheetTxn?.let { t ->
         TxnSheet(t, vm, onDismiss = { vm.selected.value = null }) { tab = 2 }
@@ -201,12 +205,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
 }
 
 @Composable
-fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAddCash: () -> Unit, onTab: (Int) -> Unit) {
-    val ctx = LocalContext.current
-    // A voice phrase or a scanned bill opens the Add cash sheet already filled in.
-    var prefill by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var payTarget by remember { mutableStateOf<com.spendpulse.parser.UpiTarget?>(null) }
-    Box {
+fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTab: (Int) -> Unit) {
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Box(Modifier.enter(0)) { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) } }
         // One item for the status cards: each of them draws nothing when it has nothing to say,
@@ -223,22 +222,10 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onAd
         if (d.isCurrentMonth) item { Box(Modifier.enter(1)) { DuesHomeCard(vm, d, budgets["Total"]) { onTab(6) } } }
         item { Box(Modifier.enter(1)) { HomeTiles(d, budgets["Total"], { onTab(1) }, { onTab(3) }) } }
         item {
-            Box(Modifier.enter(2)) { QuickCaptureRow(
-                onVoice = { q -> prefill = (q.amountPaise / 100).toString() to q.merchant },
-                onBill = { b -> prefill = (b.amountPaise?.let { (it / 100).toString() } ?: "") to (b.merchant ?: "") },
-                onScanPay = { t -> payTarget = t }
-            ) }
-        }
-        item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
             RecentCard(d.txns.take(5), subs.map { it.merchant }, { vm.selected.value = it }) { onTab(2) }
         }
         item { Spacer(Modifier.height(72.dp)) }
-    }
-    prefill?.let { (amt, who) ->
-        AddCashDialog({ prefill = null }, { a, w, at, c, s -> vm.addCash(a, w, at, c, s); prefill = null }, amt, who)
-    }
-    payTarget?.let { t -> ScanPayDialog(t) { payTarget = null } }
     }
 }
 
@@ -259,7 +246,7 @@ fun InsightsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, 
             val people by vm.people.collectAsStateWithLifecycle()
             PeopleOrbit(people) { p -> vm.showPerson(p); onTab(2) }
         }
-        item { RecurringCard(vm) }
+        item { RecurringCard(vm) { onTab(2) } }
         item { BankChargesCard(vm) { onTab(2) } }
         item { EmisCard(vm, d) }
         item { TopMerchants(d.topMerchants) }
@@ -371,9 +358,12 @@ private fun StatTile(label: String, value: String, foot: String, modifier: Modif
 }
 
 @Composable
-fun RecurringCard(vm: MainViewModel) {
+fun RecurringCard(vm: MainViewModel, onOpen: () -> Unit) {
     val subs by vm.recurring.collectAsStateWithLifecycle()
-    RepeatsCard(subs) { vm.query.value = it.merchant }
+    RepeatsCard(subs) {
+        // Show this merchant's payments in Activity, across all months.
+        vm.query.value = it.merchant; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; onOpen()
+    }
 }
 
 /**

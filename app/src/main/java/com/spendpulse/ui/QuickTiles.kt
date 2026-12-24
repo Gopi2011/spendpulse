@@ -4,7 +4,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,20 +21,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class QuickArt { MIC, BILL, QR }
+enum class QuickArt { MIC, BILL, QR, TYPE }
 
-/** A tall tile with a small drawing that keeps moving, so each way of adding reads at a glance. */
+/** A round button with a small drawing that keeps moving, so each way of adding reads at a glance. */
 @Composable
-fun QuickTile(art: QuickArt, label: String, tone: Pastel, modifier: Modifier, onClick: () -> Unit) {
+fun QuickBubble(art: QuickArt, label: String, tone: Pastel, modifier: Modifier, onClick: () -> Unit) {
     val t by rememberInfiniteTransition(label = "quick")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "t")
     Column(
-        modifier.pressable(onClick).clip(RoundedCornerShape(24.dp)).background(tone.color).padding(vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier.pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val ink = MaterialTheme.colorScheme.onSurface
-        Canvas(Modifier.size(48.dp)) { drawQuick(art, t, ink) }
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Box(Modifier.size(72.dp).clip(CircleShape).background(tone.color), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(40.dp)) { drawQuick(art, t, ink) }
+        }
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
     }
 }
 
@@ -61,6 +63,13 @@ private fun DrawScope.drawQuick(art: QuickArt, t: Float, ink: Color) {
             box(.2f, .08f, .6f, .84f, .08f, ink.copy(alpha = .14f))
             line(.32f, .28f, .68f, .28f); line(.32f, .46f, .60f, .46f); line(.32f, .64f, .68f, .64f)
             line(.1f, scan, .9f, scan, Color(0xFFE5484D))
+        }
+        QuickArt.TYPE -> {
+            // A pencil writing on a line.
+            val x = .2f + .3f * (1f - kotlin.math.abs(2f * t - 1f))
+            line(x, .68f, x + .36f, .18f); line(x + .12f, .76f, x + .48f, .26f)
+            line(x + .36f, .18f, x + .48f, .26f); line(x, .68f, x - .02f, .84f); line(x - .02f, .84f, x + .12f, .76f)
+            line(.1f, .93f, .9f, .93f)
         }
         QuickArt.QR -> {
             listOf(.2f to .2f, .56f to .2f, .2f to .56f).forEach { (x, y) -> box(x, y, .24f, .24f, .05f, ink) }
