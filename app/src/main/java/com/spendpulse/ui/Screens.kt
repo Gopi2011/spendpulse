@@ -278,8 +278,8 @@ fun TxnLine(
                 Modifier.size(46.dp).background(pastelFor(t.category).color, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                val transfer = transferIcon(t)
-                if (transfer != null) TransferMark(transfer, 36.dp)
+                val sub = subIcon(t)
+                if (sub != null) SubMark(t.category, sub, 36.dp)
                 else if (merchantDomain(t.merchant) != null) MerchantMark(t.merchant)
                 else ArtView(artFor(t.category), Modifier.size(34.dp), float = false)
             }
@@ -444,8 +444,8 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             PastelCard(pastelFor(t.category), Modifier.fillMaxWidth().enter()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val transfer = transferIcon(t)
-                    if (transfer != null) TransferMark(transfer, 92.dp)
+                    val sub = subIcon(t)
+                    if (sub != null) SubMark(t.category, sub, 92.dp)
                     else ArtView(artFor(t.category), Modifier.size(92.dp))
                     Text(payeeName(t), style = MaterialTheme.typography.titleLarge)
                     Text(
