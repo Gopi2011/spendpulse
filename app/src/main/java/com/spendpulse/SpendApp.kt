@@ -86,6 +86,7 @@ class SpendApp : Application() {
         }
         Thread {
             try { kotlinx.coroutines.runBlocking { repo.mergeCommuteIntoTravel() } } catch (_: Throwable) {}
+            try { kotlinx.coroutines.runBlocking { com.spendpulse.data.SmsImporter.removeLedgerEntries(this@SpendApp, repo) } } catch (_: Throwable) {}
         }.apply { isDaemon = true }.start()
         // Budgets are checked once a day in the background, so an overrun reaches you
         // without having to open the app.

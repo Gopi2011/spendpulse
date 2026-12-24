@@ -31,6 +31,7 @@ class TxnRepository(
     companion object {
         const val WINDOW_MS = 5 * 60 * 1000L
         const val SAME_SOURCE_MS = 90 * 1000L
+        const val LEDGER_MATCH_MS = 2 * 60 * 1000L
         /** A statement row and a live alert for the same payment can be a day apart. */
         const val STATEMENT_WINDOW_MS = 36L * 60 * 60 * 1000L
         /** Your money leaving one of your accounts and landing in another. */
@@ -143,6 +144,17 @@ class TxnRepository(
         markIfSelfTransfer(t.copy(id = id))
         if (source != Source.IMPORT) onNew(t.copy(id = id)) // live alerts only, not history
         return true
+    }
+
+    /**
+     * Deletes the entry one ledger-app message made: by its inbox id, or, for one caught as it
+     * arrived, by the same amount, direction and name within a couple of minutes.
+     */
+    suspend fun removeLedgerEntry(p: ParsedTxn, smsId: Long, at: Long) = ingestLock.withLock {
+        val row = dao.bySmsId(smsId)?.takeIf { it.source == Source.SMS || it.source == Source.IMPORT }
+            ?: dao.candidates(p.amountPaise, p.isDebit, at - LEDGER_MATCH_MS, at + LEDGER_MATCH_MS)
+                .firstOrNull { it.source == Source.SMS && it.smsId == null && it.merchant == p.merchant }
+        if (row != null) dao.delete(row)
     }
 
     /**

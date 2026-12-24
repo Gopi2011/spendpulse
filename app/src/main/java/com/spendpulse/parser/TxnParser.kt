@@ -366,13 +366,31 @@ object TxnParser {
      * the app lists these for the user to decide. Adverts and OTPs are never listed.
      */
     fun skipped(text: String, sender: String? = null): ParsedTxn? {
-        if (carriesOtp(text) || !noMoneyMoved(text)) return null
+        if (isLedgerApp(text, sender) || carriesOtp(text) || !noMoneyMoved(text)) return null
         if (advertRx.containsMatchIn(text)) return null
         return read(text, sender)
     }
 
     fun parse(text: String, sender: String? = null): ParsedTxn? =
-        if (carriesOtp(text) || noMoneyMoved(text)) null else read(text, sender)
+        if (isLedgerApp(text, sender) || carriesOtp(text) || noMoneyMoved(text)) null else read(text, sender)
+
+    private val ledgerTextRx = Regex("""khata\s*book|\bkbk\.|\bok\s?credit""", RegexOption.IGNORE_CASE)
+    private val ledgerSenderRx = Regex("KHATA|KHTABK|KHATBK|OKCRED|OKCRDT")
+
+    /**
+     * Khatabook, OkCredit and the like text about a shop's credit book: no money has moved in any
+     * account. A message from a known bank, or one naming an account number, is always kept, so a
+     * real payment to one of these companies still counts.
+     */
+    fun isLedgerApp(text: String, sender: String?): Boolean {
+        val code = sender?.uppercase()?.split('-')?.getOrNull(1) ?: return false
+        if (code in banks || accountOf(text) != null) return false
+        return ledgerSenderRx.containsMatchIn(code) || ledgerTextRx.containsMatchIn(text)
+    }
+
+    /** What an earlier version saved for a ledger-app message, so that entry can be found and removed. */
+    fun ledgerEntry(text: String, sender: String?): ParsedTxn? =
+        if (!isLedgerApp(text, sender) || carriesOtp(text) || noMoneyMoved(text)) null else read(text, sender)
 
     private fun read(text: String, sender: String?): ParsedTxn? {
         val amount = (paymentAmount(text) ?: bareAmountRx.find(text))

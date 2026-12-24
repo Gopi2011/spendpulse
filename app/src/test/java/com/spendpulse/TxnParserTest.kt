@@ -223,4 +223,15 @@ class TxnParserTest {
             assertEquals(false, m.startsWith(TxnParser.CHARGE_PREFIX))
         }
     }
+
+    @Test fun ignoresLedgerAppMessages() {
+        val khata = "Ravi Stores added Rs.500 received from you. Balance Rs.200. View on Khatabook: https://kbk.link/abc"
+        assertNull(TxnParser.parse(khata, "VM-KHATAB-S"))
+        assertNull(TxnParser.skipped(khata, "VM-KHATAB-S"))
+        assertNotNull(TxnParser.ledgerEntry(khata, "VM-KHATAB-S"))
+    }
+
+    @Test fun keepsRealPaymentToALedgerCompany() {
+        assertNotNull(TxnParser.parse("Rs.299.00 debited from a/c XX4821 to KHATABOOK UPI Ref 123456789012.", "VM-HDFCBK-S"))
+    }
 }
