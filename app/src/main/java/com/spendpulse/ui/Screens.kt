@@ -290,7 +290,9 @@ fun TxnLine(
                 Modifier.size(46.dp).background(pastelFor(t.category).color, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (merchantDomain(t.merchant) != null) MerchantMark(t.merchant)
+                val transfer = transferIcon(t)
+                if (transfer != null) TransferMark(transfer, 36.dp)
+                else if (merchantDomain(t.merchant) != null) MerchantMark(t.merchant)
                 else ArtView(artFor(t.category), Modifier.size(34.dp), float = false)
             }
             Column(Modifier.weight(1f)) {
@@ -451,7 +453,9 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             PastelCard(pastelFor(t.category), Modifier.fillMaxWidth().enter()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    ArtView(artFor(t.category), Modifier.size(92.dp))
+                    val transfer = transferIcon(t)
+                    if (transfer != null) TransferMark(transfer, 92.dp)
+                    else ArtView(artFor(t.category), Modifier.size(92.dp))
                     Text(payeeName(t), style = MaterialTheme.typography.titleLarge)
                     Text(
                         (if (t.isDebit) "\u2212" else "+") + rupees(t.amountPaise),
