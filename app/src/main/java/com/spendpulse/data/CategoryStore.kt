@@ -13,7 +13,7 @@ object CategoryStore {
         "Food", "Groceries", "Transport", "Shopping", "Bills", "Home & Rent", "Health",
         "Entertainment", "Personal Care", "Sports & Fitness", "Children", "Pet Care", "Education",
         "Travel", "Business", "Gifts & Donations", "Subscriptions", "EMI / Loans",
-        "Insurance & Tax", "Investments", "Transfers", "Other"
+        "Insurance & Tax", "Investments", "Transfers", "Income", "Other"
     )
 
     /** What the user changed about a category: its look, and sub-categories of their own. */

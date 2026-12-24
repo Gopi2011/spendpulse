@@ -49,7 +49,9 @@ fun categoryInfo(name: String): CategoryInfo {
         hint = base?.hint ?: "Your own category",
         color = own?.color ?: base?.color ?: pickableColors.first(),
         icon = own?.icon?.let { pickableIcons[it] } ?: base?.icon ?: Icons.Filled.Label,
-        subs = base?.subs.orEmpty() + own?.subs.orEmpty().map { SubCategory(it, Icons.Filled.Label) }
+        subs = base?.subs.orEmpty() + own?.subs.orEmpty()
+            .filter { mine -> base?.subs.orEmpty().none { it.name.equals(mine, true) } }
+            .map { SubCategory(it, Icons.Filled.Label) }
     )
 }
 

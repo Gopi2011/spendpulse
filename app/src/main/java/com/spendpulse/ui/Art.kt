@@ -31,7 +31,7 @@ fun artFor(category: String): Art {
         has("bill", "utilit") -> Art.BILL
         has("rent", "home") -> Art.HOUSE
         has("entertain", "movie", "music", "fun", "subscri") -> Art.FILM
-        has("total", "overall", "saving", "invest", "emi") -> Art.COINS
+        has("total", "overall", "saving", "invest", "emi", "income") -> Art.COINS
         else -> Art.RECEIPT
     }
 }

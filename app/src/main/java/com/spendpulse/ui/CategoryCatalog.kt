@@ -110,6 +110,9 @@ val categoryCatalog: Map<String, CategoryInfo> by lazy {
             cat("Transfers", "Money sent to people or withdrawn", 0xFF3F51B5, SwapHoriz,
                 "Family" shows FamilyRestroom, "Friends" shows Group, "Own account" shows SwapHoriz,
                 "ATM cash" shows Atm, "Wallet" shows AccountBalanceWallet),
+            cat("Income", "Salary and other money you receive", 0xFF009688, Payments,
+                "Salary" shows CurrencyRupee, "Bonus" shows EmojiEvents, "Interest" shows Savings,
+                "Refund" shows Replay, "Cashback" shows Redeem),
             cat("Other", "Anything that fits nowhere else", 0xFF757575, Category,
                 "Bank fees" shows AccountBalance, "Fines" shows Gavel, "Lost" shows Help,
                 "Misc" shows Category, others = false)
