@@ -105,10 +105,6 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
 fun HeroBlock(d: Dashboard, limit: Long?) {
     val cap = limit ?: d.income.takeIf { it > 0 }
     val over = limit != null && d.spent > limit
-    val change = if (d.prevSpent > 0) {
-        val pct = (d.spent - d.prevSpent) * 100 / d.prevSpent
-        "${if (pct > 0) "▲" else "▼"} ${kotlin.math.abs(pct)}% on last month"
-    } else null
     val budgetNote = when {
         limit != null && over -> "Over budget by ${rupees(d.spent - limit)}"
         limit != null -> "of ${rupees(limit)} budget"
@@ -118,7 +114,7 @@ fun HeroBlock(d: Dashboard, limit: Long?) {
     BalanceCard(
         title = "Spent in ${d.label.substringBefore(' ')}",
         amount = rupees(rolling(d.spent)),
-        note = listOfNotNull(budgetNote, "${rupees(d.spent / d.elapsedDays.coerceAtLeast(1))} a day", change).joinToString(" · ").ifEmpty { null },
+        note = listOfNotNull(budgetNote, "${rupees(d.spent / d.elapsedDays.coerceAtLeast(1))} a day").joinToString(" · ").ifEmpty { null },
         fraction = cap?.let { d.spent.toFloat() / it.coerceAtLeast(1) },
         over = over,
         inLabel = "Income", inValue = rupees(d.income),
@@ -143,6 +139,36 @@ fun HomeTiles(d: Dashboard, limit: Long?, onSpending: () -> Unit, onBudget: () -
         ) {
             ArtView(Art.COINS, Modifier.size(56.dp).align(Alignment.End))
             if (limit != null) FillBar(d.spent.toFloat() / limit.coerceAtLeast(1), MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** One row: how the month compares with last month, and the category behind most of it. */
+@Composable
+fun CompareCard(d: Dashboard, onOpen: () -> Unit) {
+    val now = d.byCategory.toMap()
+    val total = now.values.sum() - d.prevByCategory.values.sum()
+    // The biggest mover in the same direction as the total, so the two read together.
+    val top = (now.keys + d.prevByCategory.keys)
+        .map { it to (now[it] ?: 0L) - (d.prevByCategory[it] ?: 0L) }
+        .filter { (_, diff) -> if (total >= 0) diff > 0 else diff < 0 }
+        .maxByOrNull { kotlin.math.abs(it.second) }
+    PastelCard(Pastel.BLUE, Modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (total == 0L) "Same as last month"
+                    else rupees(kotlin.math.abs(total)) + (if (total > 0) " more" else " less") + " than last month",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                top?.let { (name, diff) ->
+                    Text(
+                        name + (if (diff > 0) " \u25B2 " else " \u25BC ") + rupees(kotlin.math.abs(diff)),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            Text("\u203A", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

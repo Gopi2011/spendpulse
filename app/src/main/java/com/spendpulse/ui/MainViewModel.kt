@@ -34,6 +34,8 @@ data class Dashboard(
     val isCurrentMonth: Boolean = true,
     val today: Int = 1,
     val byCategory: List<Pair<String, Long>> = emptyList(),
+    /** Last month's spend by category, up to the same day of the month, so the two compare fairly. */
+    val prevByCategory: Map<String, Long> = emptyMap(),
     val topMerchants: List<Pair<String, Long>> = emptyList(),
     val txns: List<Txn> = emptyList()
 )
@@ -116,6 +118,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             today = today,
             byCategory = spent.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.amountPaise } }.sortedByDescending { it.second },
             topMerchants = spent.groupBy { it.merchant }.map { (m, l) -> m to l.sumOf { it.amountPaise } }.sortedByDescending { it.second }.take(5),
+            prevByCategory = list.filter { it.isDebit && !it.excluded && it.timestamp in pStart until pEnd && dayOf(it.timestamp) <= elapsed }
+                .groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountPaise } },
             txns = month
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Dashboard())

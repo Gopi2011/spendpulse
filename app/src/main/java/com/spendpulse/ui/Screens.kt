@@ -221,6 +221,7 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
         item { Box(Modifier.enter(0)) { HeroBlock(d, budgets["Total"]) } }
         if (d.isCurrentMonth) item { Box(Modifier.enter(1)) { DuesHomeCard(vm, d, budgets["Total"]) { onTab(6) } } }
         item { Box(Modifier.enter(1)) { HomeTiles(d, budgets["Total"], { onTab(1) }, { onTab(3) }) } }
+        if (d.prevByCategory.isNotEmpty()) item { Box(Modifier.enter(2)) { CompareCard(d) { onTab(1) } } }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
             RecentCard(d.txns.take(5), subs.map { it.merchant }, { vm.selected.value = it }) { onTab(2) }
