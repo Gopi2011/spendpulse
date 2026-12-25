@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "357717647376",
+    "project_id": "spendpulse-eba7b",
+    "storage_bucket": "spendpulse-eba7b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:357717647376:android:3acb20ec723b03fee72a95",
+        "android_client_info": {
+          "package_name": "com.spendpulse"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "357717647376-5as6j36ion5bvbne7hvfubdo0g8utboj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.spendpulse",
+            "certificate_hash": "6e291b21d452d322b656f149e0e46c3ebedd241d"
+          }
+        },
+        {
+          "client_id": "357717647376-9tlu9racqne38b0cf3774pumh4341l3j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD4Ek5DT0NzlHTrIBCepIeeiSAFQKxvJ9E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "357717647376-9tlu9racqne38b0cf3774pumh4341l3j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
