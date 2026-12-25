@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -183,7 +184,7 @@ fun MiniCard(
     }
 }
 
-class RhythmDay(val day: Int, val weekday: String, val total: Long, val count: Int)
+class RhythmDay(val day: Int, val weekday: String, val total: Long, val count: Int, val date: Int = day)
 
 /** A week of spending as tall pills. Tap a day; the arrows move a week at a time. */
 @Composable
@@ -246,14 +247,14 @@ fun RhythmCard(
                     Box(
                         Modifier.size(24.dp).background(if (d.day == today) ink else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Text("${d.day}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (d.day == today) paper else ink) }
+                    ) { Text("${d.date}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (d.day == today) paper else ink) }
                 }
             } }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             RoundKey(Arrow.LEFT, start > 0) { onSelect((shown.first().day - 1).coerceAtLeast(1)) }
-            Text("${shown.first().day} \u2013 ${shown.last().day} \u00b7 " + rupees(shown.sumOf { it.total }), style = MaterialTheme.typography.labelLarge)
+            Text("${shown.first().date} \u2013 ${shown.last().date} \u00b7 " + rupees(shown.sumOf { it.total }), style = MaterialTheme.typography.labelLarge)
             RoundKey(Arrow.RIGHT, shown.last().day < days.size) { onSelect((shown.last().day + 7).coerceAtMost(days.size)) }
         }
     }
@@ -309,11 +310,29 @@ fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onI
         AppLogo(Modifier.size(36.dp))
         Text("SpendPulse", Modifier.padding(start = 10.dp).weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val version = ProfilePhoto.version
+        val photo = remember(version) { ProfilePhoto.file(ctx) }
+        // Soft waves leave the profile photo, two of them half a turn apart.
+        val wave = if (photo == null) null else rememberInfiniteTransition(label = "profile")
+            .animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing)), label = "wave")
+        val waveColor = MaterialTheme.colorScheme.secondary
         Box(
-            Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onSettings),
+            Modifier.padding(end = 8.dp).size(40.dp).drawBehind {
+                val t = wave?.value ?: return@drawBehind
+                for (p in listOf(t, (t + .5f) % 1f)) drawCircle(
+                    waveColor.copy(alpha = 1f - p), size.minDimension / 2 * (1f + .35f * p), style = Stroke(2.dp.toPx())
+                )
+            }.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onSettings),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.Person, "Profile", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+        ) {
+            if (photo != null) key(version) {
+                coil.compose.AsyncImage(
+                    photo, "Profile", Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            } else Icon(Icons.Filled.Person, "Profile", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+        }
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onIcon),
             contentAlignment = Alignment.Center

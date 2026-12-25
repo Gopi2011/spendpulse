@@ -184,7 +184,7 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val cats by CategoryStore.all.collectAsState()
     val apps = remember { upiApps(ctx) }
-    var app by remember { mutableStateOf(apps.firstOrNull { it.pkg == UpiChoice.get(ctx) } ?: apps.firstOrNull()) }
+    var app by remember { mutableStateOf(apps.firstOrNull { it.pkg == UpiChoice.get(ctx) } ?: apps.singleOrNull()) }
     var category by remember { mutableStateOf("Other") }
     var note by remember { mutableStateOf("") }
     val name = target.name ?: target.vpa
@@ -248,8 +248,9 @@ fun ScanPayDialog(target: UpiTarget, onDismiss: () -> Unit) {
                     copyIdAndOpen(ctx, target.vpa, app)
                     onDismiss()
                 },
-                modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape
-            ) { Text(app?.let { "Copy ID & open ${it.label}" } ?: "Copy UPI ID", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape,
+                enabled = apps.isEmpty() || app != null
+            ) { Text(app?.let { "Copy ID & open ${it.label}" } ?: if (apps.isEmpty()) "Copy UPI ID" else "Choose a UPI app", fontWeight = FontWeight.SemiBold) }
         }
     }
 }

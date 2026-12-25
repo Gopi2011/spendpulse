@@ -321,7 +321,7 @@ private fun Chip(text: String, tint: androidx.compose.ui.graphics.Color? = null)
 fun StatsRow(d: Dashboard, limit: Long?, planLeft: Long? = null) {
     // A payday plan knows best what is left; then a budget; then the month's income. Without
     // any of them there is nothing honest to divide, so the tile says what would make it work.
-    val ceiling = planLeft?.let { it + d.spent } ?: limit ?: d.income.takeIf { it > 0 }
+    val ceiling = planLeft?.let { it + d.spent } ?: limit ?: (d.income + d.carried).takeIf { it > 0 }
     val perDay = d.spent / d.elapsedDays.coerceAtLeast(1)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         if (d.isCurrentMonth) {

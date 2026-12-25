@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spendpulse.SpendApp
 import com.spendpulse.data.Instrument
+import com.spendpulse.data.CarryItem
+import com.spendpulse.data.MonthCycle
 import com.spendpulse.data.SmsImporter
 import com.spendpulse.data.Txn
 import kotlinx.coroutines.flow.*
@@ -37,8 +39,19 @@ data class Dashboard(
     /** Last month's spend by category, up to the same day of the month, so the two compare fairly. */
     val prevByCategory: Map<String, Long> = emptyMap(),
     val topMerchants: List<Pair<String, Long>> = emptyList(),
-    val txns: List<Txn> = emptyList()
-)
+    val txns: List<Txn> = emptyList(),
+    /** When this month began, and left over from earlier months (0 unless carry forward is on). */
+    val startMs: Long = 0,
+    val carried: Long = 0
+) {
+    /** 1 for the first day of this month. */
+    fun indexOf(ms: Long): Int = MonthCycle.dayIndex(ms, startMs)
+    /** The calendar date number shown for day [index]. */
+    fun dayNumber(index: Int): Int = MonthCycle.date(startMs).plusDays(index - 1L).dayOfMonth
+    /** "26 November" style name for day [index]. */
+    fun dayName(index: Int): String = java.time.format.DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
+        .format(MonthCycle.date(startMs).plusDays(index - 1L))
+}
 
 /** One bank account or card, with what went out of it this month. */
 data class CardAccount(
@@ -63,16 +76,7 @@ data class Recurring(val merchant: String, val amountPaise: Long, val day: Int, 
 
 enum class TxnFilter(val label: String) { ALL("All"), SPENT("Spent"), INCOME("Income") }
 
-private fun monthRange(offset: Int): Pair<Long, Long> {
-    val c = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        add(Calendar.MONTH, offset)
-    }
-    val start = c.timeInMillis
-    c.add(Calendar.MONTH, 1)
-    return start to c.timeInMillis
-}
+private fun monthRange(offset: Int): Pair<Long, Long> = MonthCycle.range(offset)
 
 private fun dayOf(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.DAY_OF_MONTH)
 private fun monthKey(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }
@@ -87,7 +91,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val cardKey = MutableStateFlow<String?>(null)   // one bank account or card, or all of them
     val selected = MutableStateFlow<Long?>(null)   // id of the transaction shown in the detail sheet
 
-    val state = combine(repo.all, offset) { list, off ->
+    init {
+        viewModelScope.launch {
+            combine(repo.all, com.spendpulse.data.MoneyPlan.plan, MonthCycle.settings) { list, plan, _ -> list to plan }
+                .collect { (list, plan) -> MonthCycle.followSalary(getApplication<SpendApp>(), list, plan.incomePaise) }
+        }
+    }
+
+    val state = combine(repo.all, offset, MonthCycle.settings) { list, off, cycle ->
         val (start, end) = monthRange(off)
         val (pStart, pEnd) = monthRange(off - 1)
         val month = list.filter { it.timestamp in start until end }
@@ -95,16 +106,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val prevSpent = list.filter { it.isDebit && !it.excluded && it.timestamp in pStart until pEnd }.sumOf { it.amountPaise }
 
         val cal = Calendar.getInstance().apply { timeInMillis = start }
-        val len = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val len = MonthCycle.dayIndex(end - 1, start)
         val daily = LongArray(len)
-        spent.forEach { daily[dayOf(it.timestamp) - 1] += it.amountPaise }
+        spent.forEach { daily[(MonthCycle.dayIndex(it.timestamp, start) - 1).coerceIn(0, len - 1)] += it.amountPaise }
 
         val thisMonth = off == 0
-        val today = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
+        val today = if (thisMonth) MonthCycle.dayIndex(System.currentTimeMillis(), start).coerceIn(1, len) else len
         val elapsed = if (thisMonth) today else len
 
         Dashboard(
-            label = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(start)),
+            label = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(end - 1)),
+            startMs = start,
+            carried = cycle.carryFrom?.let { from ->
+                MonthCycle.carried(
+                    list.filter { !it.excluded }.map { CarryItem(it.timestamp, it.amountPaise, it.isDebit) },
+                    java.time.LocalDate.ofEpochDay(from), MonthCycle.date(start), cycle.startDay
+                )
+            } ?: 0L,
             canGoNext = off < 0,
             spent = spent.sumOf { it.amountPaise },
             income = month.filter { !it.isDebit && !it.excluded }.sumOf { it.amountPaise },
@@ -118,7 +136,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             today = today,
             byCategory = spent.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.amountPaise } }.sortedByDescending { it.second },
             topMerchants = spent.groupBy { it.merchant }.map { (m, l) -> m to l.sumOf { it.amountPaise } }.sortedByDescending { it.second }.take(5),
-            prevByCategory = list.filter { it.isDebit && !it.excluded && it.timestamp in pStart until pEnd && dayOf(it.timestamp) <= elapsed }
+            prevByCategory = list.filter { it.isDebit && !it.excluded && it.timestamp in pStart until pEnd && MonthCycle.dayIndex(it.timestamp, pStart) <= elapsed }
                 .groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountPaise } },
             txns = month
         )
@@ -200,7 +218,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val sole = soleAccounts(all)
         (if (every) all else d.txns).filter { t ->
             if (card != null && cardKeyOf(t, sole) != card) return@filter false
-            if (day != null && dayOf(t.timestamp) != day) return@filter false
+            if (day != null && d.indexOf(t.timestamp) != day) return@filter false
             // A name the user gave a payee counts as searchable text, so "Amma" finds
             // payments whose alert only ever said 9876543210@ybl.
             val label = named[t.vpa ?: t.merchant.lowercase()].orEmpty()
@@ -363,7 +381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val all = repo.allPayments()
                 val rows = if (monthOnly) all.filter { it.timestamp in start until end } else all
-                val period = if (monthOnly) SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(start))
+                val period = if (monthOnly) SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(end - 1))
                     else "All payments"
                 app.contentResolver.openOutputStream(uri, "wt")?.use {
                     com.spendpulse.data.PdfReport.write(it, rows, period, payeeNames.value)

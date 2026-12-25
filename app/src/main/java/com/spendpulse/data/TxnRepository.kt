@@ -147,11 +147,12 @@ class TxnRepository(
         if (source == Source.IMPORT && DeletedTxns.matches(p.amountPaise, p.isDebit, p.utr, smsId, now, WINDOW_MS)) return false
         // A category and note the user picked when they scanned this payee's QR to pay.
         val pending = if (source != Source.IMPORT) PendingLabels.take(p.vpa) else null
-        val category = pending?.category ?: chooseCategory(p.merchant, p.vpa)
+        val category = pending?.category ?: if (p.salary) "Income" else chooseCategory(p.merchant, p.vpa)
         val fresh = Txn(
             amountPaise = p.amountPaise, isDebit = p.isDebit, merchant = p.merchant,
             account = p.account, utr = p.utr, timestamp = now,
-            category = category, subCategory = chooseSub(p.merchant, p.vpa, category), source = source, smsId = smsId,
+            category = category, subCategory = if (p.salary) "Salary" else chooseSub(p.merchant, p.vpa, category),
+            source = source, smsId = smsId,
             note = pending?.note.orEmpty(),
             vpa = p.vpa, isPerson = p.isPerson, bank = p.bank, instrument = p.instrument
         )

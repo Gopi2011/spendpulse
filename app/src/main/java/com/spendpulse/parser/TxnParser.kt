@@ -17,7 +17,9 @@ data class ParsedTxn(
     /** The wording reads like a loan instalment or an auto-debit, not an ordinary purchase. */
     val emiLike: Boolean = false,
     /** Paying off a credit card, or the card company saying it received that money. */
-    val cardBill: Boolean = false
+    val cardBill: Boolean = false,
+    /** Money in that the bank words as salary. */
+    val salary: Boolean = false
 )
 
 object TxnParser {
@@ -398,6 +400,11 @@ object TxnParser {
     fun ledgerEntry(text: String, sender: String?): ParsedTxn? =
         if (!isLedgerApp(text, sender) || carriesOtp(text) || noMoneyMoved(text)) null else read(text, sender)
 
+    // "Salary account" only names the account, so it must not count.
+    private val salaryRx = Regex("(?<![a-z])(salary|sal)(?![a-z])(?!\\s*(a/c|ac\\b|acct|account))", RegexOption.IGNORE_CASE)
+
+    fun looksLikeSalary(text: String): Boolean = salaryRx.containsMatchIn(text)
+
     private fun read(text: String, sender: String?): ParsedTxn? {
         val amount = (paymentAmount(text) ?: bareAmountRx.find(text))
             ?.groupValues?.get(1)?.replace(",", "") ?: return null
@@ -438,6 +445,7 @@ object TxnParser {
         val cardBill = cardBillRx.containsMatchIn(text) && !purchaseRx.containsMatchIn(text)
         return ParsedTxn(
             cardBill = cardBill,
+            salary = !debitFirst && looksLikeSalary(text),
             amountPaise = paise,
             isDebit = debitFirst,
             merchant = merchant,

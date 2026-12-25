@@ -139,7 +139,7 @@ fun planSummary(d: Dashboard, plan: Plan): PlanSummary? {
     }
     val setAside = plan.items.sumOf { it.paise }
     val outside = d.spent - linked
-    return PlanSummary(income, setAside, paid, outside, income - setAside - outside)
+    return PlanSummary(income, setAside, paid, outside, income + d.carried - setAside - outside)
 }
 
 @Composable

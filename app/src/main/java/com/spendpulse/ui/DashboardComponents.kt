@@ -110,22 +110,22 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
 /** The month's spend on the wallet card: the total, a bar against the budget, money in and left. */
 @Composable
 fun HeroBlock(d: Dashboard, limit: Long?) {
-    val cap = limit ?: d.income.takeIf { it > 0 }
+    val cap = limit ?: (d.income + d.carried).takeIf { it > 0 }
     val over = limit != null && d.spent > limit
     val budgetNote = when {
         limit != null && over -> "Over budget by ${rupees(d.spent - limit)}"
         limit != null -> "of ${rupees(limit)} budget"
-        cap != null -> "${d.spent * 100 / cap}% of income used"
+        cap != null -> "${d.spent * 100 / cap}% of ${if (d.carried > 0) "money" else "income"} used"
         else -> null
     }
     BalanceCard(
         title = "Spent in ${d.label.substringBefore(' ')}",
         amount = rupees(rolling(d.spent)),
-        note = listOfNotNull(budgetNote, "${rupees(d.spent / d.elapsedDays.coerceAtLeast(1))} a day").joinToString(" · ").ifEmpty { null },
+        note = listOfNotNull(budgetNote, d.carried.takeIf { it > 0 }?.let { "${rupees(it)} carried over" }, "${rupees(d.spent / d.elapsedDays.coerceAtLeast(1))} a day").joinToString(" · ").ifEmpty { null },
         fraction = cap?.let { d.spent.toFloat() / it.coerceAtLeast(1) },
         over = over,
         inLabel = "Income", inValue = rupees(d.income),
-        outLabel = "Left", outValue = rupees(d.income - d.spent)
+        outLabel = "Left", outValue = rupees(d.income + d.carried - d.spent)
     )
 }
 
@@ -184,14 +184,13 @@ fun CompareCard(d: Dashboard, onOpen: () -> Unit) {
 @Composable
 fun DailyRhythm(d: Dashboard, onPick: (com.spendpulse.data.Txn) -> Unit) {
     if (d.daily.isEmpty()) return
-    fun dayOf(ts: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ts }.get(java.util.Calendar.DAY_OF_MONTH)
     val byDay = remember(d.txns) {
-        d.txns.filter { it.isDebit && !it.excluded }.groupBy { dayOf(it.timestamp) }
+        d.txns.filter { it.isDebit && !it.excluded }.groupBy { d.indexOf(it.timestamp) }
     }
     val names = listOf("M", "T", "W", "T", "F", "S", "S")
     val days = d.daily.indices.map { i ->
         val list = byDay[i + 1].orEmpty()
-        RhythmDay(i + 1, names[(d.firstWeekdayMon + i) % 7], list.sumOf { it.amountPaise }, list.size)
+        RhythmDay(i + 1, names[(d.firstWeekdayMon + i) % 7], list.sumOf { it.amountPaise }, list.size, d.dayNumber(i + 1))
     }
     var selected by remember(d.label) { mutableIntStateOf(if (d.isCurrentMonth) d.today else 1) }
     val day = days.getOrNull(selected - 1) ?: days.first()
@@ -208,7 +207,7 @@ fun DailyRhythm(d: Dashboard, onPick: (com.spendpulse.data.Txn) -> Unit) {
             days = days,
             today = if (d.isCurrentMonth) d.today else null,
             selected = day.day,
-            title = if (d.isCurrentMonth && day.day == d.today) "Today" else "${day.day} ${d.label.substringBefore(' ')}",
+            title = if (d.isCurrentMonth && day.day == d.today) "Today" else d.dayName(day.day),
             amount = rupees(rolling(day.total)),
             foot = when (day.count) { 0 -> "Nothing spent"; 1 -> "1 payment"; else -> "${day.count} payments" },
             art = list.firstOrNull()?.let { artFor(it.category) } ?: Art.COINS
@@ -284,7 +283,7 @@ fun MonthCalendar(d: Dashboard, onDay: (Int) -> Unit) {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    day.toString(),
+                                    d.dayNumber(day).toString(),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isPeak) FontWeight.Medium else FontWeight.Normal,
                                     color = when {

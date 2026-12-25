@@ -64,7 +64,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
     val days = d.daily.size.coerceAtLeast(1)
     val spends = remember(d.txns) { d.txns.filter { it.isDebit && !it.excluded } }
     val byDay = remember(spends, days) {
-        spends.groupBy { dayOfMonth(it.timestamp).coerceIn(1, days) }
+        spends.groupBy { d.indexOf(it.timestamp).coerceIn(1, days) }
             .mapValues { (_, l) -> l.sortedByDescending { it.amountPaise } }
     }
     val totals = remember(byDay) { byDay.mapValues { (_, l) -> l.sumOf { it.amountPaise } } }
@@ -111,7 +111,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
                                 .clickable(enabled = !future) { picked = if (picked == day) null else day },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("$day", fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            Text("${d.dayNumber(day)}", fontSize = 12.sp, fontWeight = FontWeight.Medium,
                                 color = if (share > .55f) paper else ink.copy(alpha = if (future) .35f else 1f))
                         }
                     }
@@ -125,8 +125,8 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
         else {
             val list = byDay[sel].orEmpty()
             Text(
-                if (list.isEmpty()) "Day $sel \u00b7 nothing spent"
-                else "Day $sel \u00b7 ${rupees(totals[sel] ?: 0)} \u00b7 ${list.size} payments",
+                if (list.isEmpty()) "${d.dayName(sel)} \u00b7 nothing spent"
+                else "${d.dayName(sel)} \u00b7 ${rupees(totals[sel] ?: 0)} \u00b7 ${list.size} payments",
                 style = MaterialTheme.typography.labelLarge
             )
             list.take(6).forEach { t ->
@@ -211,7 +211,7 @@ fun PaymentSwarm(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Uni
                 val out = ArrayList<Triple<Offset, Float, Txn>>(spends.size)
                 // biggest first, so small dots land on top and stay tappable
                 for (t in spends.sortedByDescending { it.amountPaise }) {
-                    val day = dayOfMonth(t.timestamp).coerceIn(1, days)
+                    val day = d.indexOf(t.timestamp).coerceIn(1, days)
                     val share = sqrt(t.amountPaise.toFloat() / biggest)
                     val x = left + (if (days > 1) (day - 1f) / (days - 1f) else 0f) * (right - left)
                     val y = floor - share * (floor - ceiling)
@@ -351,7 +351,3 @@ fun MoneyFlow(d: Dashboard) {
         }
     }
 }
-
-/** Day of the month for a timestamp, without dragging Calendar into the draw loop. */
-private fun dayOfMonth(ts: Long): Int =
-    java.util.Calendar.getInstance().apply { timeInMillis = ts }.get(java.util.Calendar.DAY_OF_MONTH)

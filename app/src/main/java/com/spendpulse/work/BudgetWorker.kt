@@ -36,11 +36,10 @@ object BudgetAlerts {
             val budgets = db.budgetDao().all().first()
             if (budgets.isEmpty()) return
 
-            val monthStart = Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
+            com.spendpulse.data.MonthCycle.load(ctx)
+            com.spendpulse.data.MoneyPlan.load(ctx)
+            com.spendpulse.data.MonthCycle.followSalary(ctx, db.dao().allOnce(), com.spendpulse.data.MoneyPlan.plan.value.incomePaise)
+            val monthStart = com.spendpulse.data.MonthCycle.range(0).first
 
             val spent = db.dao().allOnce()
                 .filter { it.isDebit && !it.excluded && it.timestamp >= monthStart }
@@ -52,7 +51,7 @@ object BudgetAlerts {
                 .mapValues { (_, l) -> l.sumOf { it.amountPaise } }
 
             val marks = ctx.getSharedPreferences("budget_alerts", Context.MODE_PRIVATE)
-            val monthKey = Calendar.getInstance().let { "${it.get(Calendar.YEAR)}-${it.get(Calendar.MONTH)}" }
+            val monthKey = com.spendpulse.data.MonthCycle.date(monthStart).let { "${it.year}-${it.monthValue - 1}" }
 
             for (b in budgets) {
                 if (b.limitPaise <= 0) continue
