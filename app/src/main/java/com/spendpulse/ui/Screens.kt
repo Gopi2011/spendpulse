@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
+import com.spendpulse.data.CardAccount
 import com.spendpulse.data.SUB_BUDGET
 import com.spendpulse.data.subBudgetKey
 import com.spendpulse.security.Access
@@ -55,6 +56,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -684,7 +686,7 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
                 val bank = accounts.firstOrNull { c -> c.key == it }?.bank?.takeIf { b -> b != "Other" } ?: "Account"
                 AssistChip(
                     onClick = { vm.clearCard() },
-                    label = { Text(bank + (parts.getOrNull(1)?.takeIf { d4 -> d4 != "-" }?.let { d4 -> "  ••$d4" } ?: "") + "   ✕") },
+                    label = { Text(bank + (parts.getOrNull(1)?.takeIf { d4 -> d4 != "-" }?.let { d4 -> "  ••" + d4.replace("+", " ••") } ?: "") + "   ✕") },
                     shape = CircleShape
                 )
             }
@@ -1323,9 +1325,10 @@ fun CardsRow(vm: MainViewModel, onSeeTransactions: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 10.dp)
         )
+        val balances by com.spendpulse.data.BalanceStore.all.collectAsStateWithLifecycle()
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(cards) { _, c ->
-                BankCard(card = c, selected = selected == c.key) {
+                BankCard(card = c, balance = balanceFor(c, balances), selected = selected == c.key) {
                     vm.toggleCard(c); onSeeTransactions()
                 }
             }
@@ -1333,65 +1336,141 @@ fun CardsRow(vm: MainViewModel, onSeeTransactions: () -> Unit) {
     }
 }
 
-@Composable
-private fun BankCard(card: CardAccount, selected: Boolean, onClick: () -> Unit) {
-    val accent = bankColor(card.bank)
-    val onAccent = onBankColor(accent)
-    val soft = onAccent.copy(alpha = .75f)
+/** The newest balance SMS for this card: a joined card has two numbers to look under. */
+private fun balanceFor(
+    card: CardAccount, balances: Map<String, com.spendpulse.data.BalanceStore.Saved>
+): com.spendpulse.data.BalanceStore.Saved? {
     val credit = card.instrument == com.spendpulse.data.Instrument.CREDIT_CARD
-    val balances by com.spendpulse.data.BalanceStore.all.collectAsStateWithLifecycle()
-    val saved = card.last4?.let { balances[com.spendpulse.data.BalanceStore.key(it, credit)] }
+    return listOfNotNull(card.last4, card.debitLast4)
+        .mapNotNull { balances[com.spendpulse.data.BalanceStore.key(it, credit)] }
+        .maxByOrNull { it.at }
+}
+
+/** The bank's colour with a two-colour wave along the foot; chip, numbers, balance and spending. */
+@Composable
+private fun BankCard(
+    card: CardAccount, balance: com.spendpulse.data.BalanceStore.Saved?, selected: Boolean, onClick: () -> Unit
+) {
+    val accent = bankColor(card.bank)
+    val ink = onBankColor(accent)
+    val soft = ink.copy(alpha = .8f)
+    val credit = card.instrument == com.spendpulse.data.Instrument.CREDIT_CARD
+    val wave = if (credit) Color(0xFFD98B3A) else Color(0xFF17A094)
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = accent,
-        contentColor = onAccent,
+        contentColor = ink,
         border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null,
-        modifier = Modifier.width(272.dp).enter().pressable(onClick)
+        modifier = Modifier.width(300.dp).height(230.dp).enter().pressable(onClick)
     ) {
         Box {
-            // A tonal disc for depth, drawn in the card's own ink. The Surface clips it.
             Canvas(Modifier.matchParentSize()) {
-                drawCircle(
-                    onAccent.copy(alpha = .09f),
-                    radius = 86.dp.toPx(),
-                    center = Offset(size.width + 20.dp.toPx(), -24.dp.toPx())
-                )
+                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .22f))))
+                drawOval(wave.copy(alpha = .85f), Offset(-size.width * .24f, size.height * .76f), Size(size.width * .99f, size.height * .94f))
+                drawOval(Color.White.copy(alpha = .15f), Offset(size.width * .35f, size.height * .81f), Size(size.width * .95f, size.height * .89f))
             }
-            Column(Modifier.padding(horizontal = 17.dp, vertical = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-                    Text(card.bank, fontWeight = FontWeight.Medium, maxLines = 1)
-                    Text(card.instrument.label, style = MaterialTheme.typography.labelMedium, color = soft)
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 13.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BankBadge(card.bank)
+                    Text(card.bank, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        if (card.debitLast4 != null) "Debit + account" else card.instrument.label,
+                        style = MaterialTheme.typography.labelMedium, color = soft
+                    )
                 }
-                Text(
-                    card.last4?.let { "•••• $it" } ?: "No card number in the alert",
-                    style = MaterialTheme.typography.labelMedium, color = soft, letterSpacing = 1.2.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (credit) "Available limit" else "Current balance",
-                    style = MaterialTheme.typography.labelMedium, color = soft
-                )
-                Text(
-                    saved?.let { rupees(it.paise) } ?: "Not in your SMS yet",
-                    fontSize = if (saved != null) 26.sp else 17.sp, fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    saved?.let { "Updated " + balanceTime(it.at) } ?: "Shows when a bank SMS includes it",
-                    style = MaterialTheme.typography.labelSmall, color = soft
-                )
-                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onAccent.copy(alpha = .25f))
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween, Alignment.Top) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EmvChip()
+                        ContactlessMark(ink)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            balance?.let { rupees(it.paise) } ?: "Not in your SMS yet",
+                            fontSize = if (balance == null) 15.sp else 25.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                        Text(
+                            if (credit) "Available limit" else "Current balance",
+                            style = MaterialTheme.typography.labelMedium, color = soft
+                        )
+                        balance?.let {
+                            Text("Updated " + balanceTime(it.at), style = MaterialTheme.typography.labelSmall, color = soft)
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                val numbers = when {
+                    card.last4 == null -> listOf("No card number in the alert")
+                    card.debitLast4 != null -> listOf("Account •••• ${card.last4}", "Card •••• ${card.debitLast4}")
+                    card.instrument == com.spendpulse.data.Instrument.ACCOUNT -> listOf("Account •••• ${card.last4}")
+                    else -> listOf("Card •••• ${card.last4}")
+                }
+                numbers.forEach { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
+                Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Text(
-                        "Spent this month " + rupees(card.spentPaise),
+                        "Spent " + rupees(card.spentPaise) + " this month",
                         style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         if (card.count == 1) "1 payment" else "${card.count} payments",
-                        style = MaterialTheme.typography.labelMedium, color = soft
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The bank's own icon, from the same list the EMI screen uses. Where there is none, or it cannot
+ * be loaded, nothing is shown in its place.
+ */
+@Composable
+private fun BankBadge(bank: String) {
+    val domain = (if (MerchantIcons.enabled) lenderDomains[bank] else null) ?: return
+    val ctx = LocalContext.current
+    var backup by remember(domain) { mutableStateOf(false) }
+    val painter = coil.compose.rememberAsyncImagePainter(
+        coil.request.ImageRequest.Builder(ctx)
+            .data(if (backup) "https://icons.duckduckgo.com/ip3/$domain.ico" else "https://www.google.com/s2/favicons?domain=$domain&sz=128")
+            // A size of its own, so it loads before anything is on screen to measure.
+            .size(128)
+            .build()
+    )
+    val state = painter.state
+    if (state is coil.compose.AsyncImagePainter.State.Error && !backup) LaunchedEffect(domain) { backup = true }
+    if (state !is coil.compose.AsyncImagePainter.State.Success) return
+    Box(
+        Modifier.padding(end = 8.dp).size(30.dp).background(Color.White, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.Image(painter, bank, Modifier.size(22.dp).clip(RoundedCornerShape(4.dp)))
+    }
+}
+
+/** The gold square every card carries. Generic card furniture, not any bank's artwork. */
+@Composable
+private fun EmvChip() {
+    Canvas(Modifier.size(34.dp, 26.dp).background(ChipGold, RoundedCornerShape(5.dp))) {
+        val w = 1.4.dp.toPx()
+        listOf(.37f, .63f).forEach { drawLine(ChipGoldInk, Offset(size.width * it, 0f), Offset(size.width * it, size.height), w) }
+        listOf(.33f, .67f).forEach { drawLine(ChipGoldInk, Offset(0f, size.height * it), Offset(size.width, size.height * it), w) }
+    }
+}
+
+/** The contactless arcs. */
+@Composable
+private fun ContactlessMark(tint: Color) {
+    Canvas(Modifier.size(17.dp, 22.dp)) {
+        val stroke = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        listOf(.30f, .46f, .62f).forEach { f ->
+            val r = size.height * f
+            drawArc(
+                color = tint.copy(alpha = .6f), startAngle = -50f, sweepAngle = 100f, useCenter = false,
+                topLeft = Offset(-r * .5f, size.height / 2 - r),
+                size = Size(r * 2, r * 2), style = stroke
+            )
         }
     }
 }

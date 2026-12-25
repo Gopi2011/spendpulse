@@ -10,6 +10,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spendpulse.SpendApp
+import com.spendpulse.data.CardAccount
+import com.spendpulse.data.CardPairs
 import com.spendpulse.data.Instrument
 import com.spendpulse.data.CarryItem
 import com.spendpulse.data.MonthCycle
@@ -52,16 +54,6 @@ data class Dashboard(
     fun dayName(index: Int): String = java.time.format.DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
         .format(MonthCycle.date(startMs).plusDays(index - 1L))
 }
-
-/** One bank account or card, with what went out of it this month. */
-data class CardAccount(
-    val key: String,
-    val bank: String,
-    val last4: String?,
-    val instrument: Instrument,
-    val spentPaise: Long,
-    val count: Int
-)
 
 /** Money sent to one person this month: their key, what to call them, and the payments. */
 data class PersonSpend(
@@ -217,7 +209,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val named = labels.associate { it.key to it.name }
         val sole = soleAccounts(all)
         (if (every) all else d.txns).filter { t ->
-            if (card != null && cardKeyOf(t, sole) != card) return@filter false
+            if (card != null && !CardPairs.matches(card, cardKeyOf(t, sole))) return@filter false
             if (day != null && d.indexOf(t.timestamp) != day) return@filter false
             // A name the user gave a payee counts as searchable text, so "Amma" finds
             // payments whose alert only ever said 9876543210@ybl.
@@ -280,6 +272,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     count = list.size
                 )
             }
+            .let { CardPairs.merge(it) }
             .sortedByDescending { it.spentPaise }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

@@ -53,7 +53,18 @@ private fun SoftRow(modifier: Modifier = Modifier, content: @Composable ColumnSc
 @Composable
 fun BankChargesCard(vm: MainViewModel, onSeeAll: () -> Unit) {
     val list by vm.bankCharges.collectAsStateWithLifecycle()
-    if (list.isEmpty()) return
+    // Shown even with nothing to list, so the card does not look like it went missing.
+    if (list.isEmpty()) {
+        PastelCard(Pastel.PINK, Modifier.fillMaxWidth().enter()) {
+            Text("Taken by your bank this year", style = MaterialTheme.typography.titleSmall)
+            Text(rupees2(0), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "No fees or penalties found in your bank messages this year.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        return
+    }
     val total = list.sumOf { it.amountPaise }
     val byKind = list.groupBy { it.merchant.substringAfter("\u00b7").trim().ifEmpty { "Other" } }
         .map { (k, l) -> Triple(k, l.size, l.sumOf { it.amountPaise }) }
