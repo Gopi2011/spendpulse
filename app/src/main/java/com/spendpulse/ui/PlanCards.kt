@@ -130,15 +130,10 @@ fun planSummary(d: Dashboard, plan: Plan): PlanSummary? {
     val income = if (plan.incomePaise > 0) plan.incomePaise else d.income
     if (income <= 0) return null
     val spends = d.txns.filter { it.isDebit && !it.excluded }
-    val paid = HashMap<String, Long>()
-    var linked = 0L
-    for (t in spends) {
-        val item = plan.links[OwnAccounts.keyOf(t)] ?: continue
-        paid[item] = (paid[item] ?: 0L) + t.amountPaise
-        linked += t.amountPaise
-    }
+    val paid = com.spendpulse.data.PlanAlloc.paid(plan.items, spends) { plan.links[OwnAccounts.keyOf(it)] }
     val setAside = plan.items.sumOf { it.paise }
-    val outside = d.spent - linked
+    // What goes past a category's amount comes out of the money left, like any other spending.
+    val outside = d.spent - paid.values.sum() + com.spendpulse.data.PlanAlloc.overspent(plan.items, paid)
     return PlanSummary(income, setAside, paid, outside, income + d.carried - setAside - outside)
 }
 
@@ -192,7 +187,7 @@ fun PaydayPlanCard(d: Dashboard) {
                     (if (d.daysLeft == 1) "day" else "days"),
                 style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp)
             )
-            plan.items.forEach { item ->
+            plan.items.filter { it.category == null }.forEach { item ->
                 val paid = s.paidPerItem[item.name] ?: 0L
                 val done = paid >= item.paise
                 Column(
@@ -211,6 +206,7 @@ fun PaydayPlanCard(d: Dashboard) {
                     )
                 }
             }
+            PlanCategoryGroups(plan.items, s.paidPerItem)
         }
         Spacer(Modifier.height(12.dp))
         Button(
@@ -239,13 +235,15 @@ private fun PlanStat(label: String, value: String, modifier: Modifier) {
 @Composable
 fun PlanChips(t: Txn) {
     val plan by MoneyPlan.plan.collectAsState()
-    if (plan.items.isEmpty() || !t.isDebit || OwnAccounts.keyOf(t) == "unknown") return
+    // Category lines fill themselves, so only the hand-linked ones are offered here.
+    val items = plan.items.filter { it.category == null }
+    if (items.isEmpty() || !t.isDebit || OwnAccounts.keyOf(t) == "unknown") return
     val current = plan.links[OwnAccounts.keyOf(t)]
     Text(
         "Part of my plan?", style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)
     )
-    plan.items.chunked(3).forEach { line ->
+    items.chunked(3).forEach { line ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             line.forEach { item ->
                 FilterChip(

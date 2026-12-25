@@ -6,9 +6,6 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One thing set aside from the salary before anything else: rent, money home, a SIP. */
-data class PlanItem(val name: String, val paise: Long)
-
 /**
  * The payday plan. Income (0 means "use what arrived this month"), the set-asides, and which
  * payees pay each set-aside. Linking a payee once (the landlord's UPI handle, Amma's number,
@@ -55,7 +52,7 @@ object MoneyPlan {
 
     private fun encode(p: Plan): String = JSONObject()
         .put("income", p.incomePaise)
-        .put("items", JSONArray(p.items.map { JSONObject().put("name", it.name).put("paise", it.paise) }))
+        .put("items", JSONArray(p.items.map { JSONObject().put("name", it.name).put("paise", it.paise).putOpt("category", it.category).putOpt("sub", it.sub) }))
         .put("links", JSONObject(p.links))
         .toString()
 
@@ -64,7 +61,10 @@ object MoneyPlan {
         val o = JSONObject(s)
         val arr = o.optJSONArray("items") ?: JSONArray()
         val items = (0 until arr.length()).map { i ->
-            val it = arr.getJSONObject(i); PlanItem(it.getString("name"), it.getLong("paise"))
+            val it = arr.getJSONObject(i); PlanItem(
+                it.getString("name"), it.getLong("paise"),
+                it.optString("category").ifEmpty { null }, it.optString("sub").ifEmpty { null }
+            )
         }
         val lo = o.optJSONObject("links") ?: JSONObject()
         val links = lo.keys().asSequence().associateWith { lo.getString(it) }

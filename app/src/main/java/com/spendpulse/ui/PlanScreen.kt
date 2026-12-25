@@ -33,6 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.spendpulse.data.MoneyPlan
 import com.spendpulse.data.Plan
+import com.spendpulse.data.PlanAlloc
 import com.spendpulse.data.PlanItem
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -44,7 +45,7 @@ private val jarColors = listOf(
     Color(0xFFFFB323), Color(0xFFFF4D6D), Color(0xFF6FA8F0)
 )
 
-private class PlanRow(name: String, amount: String) {
+internal class PlanRow(name: String, amount: String, val category: String? = null, val sub: String? = null) {
     var name by mutableStateOf(name)
     var amount by mutableStateOf(amount)
 }
@@ -109,8 +110,10 @@ private fun Modifier.rise(delayMs: Int): Modifier {
 private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Unit, onSave: (Plan) -> Unit) {
     var income by remember { mutableStateOf(if (plan.incomePaise > 0) (plan.incomePaise / 100).toString() else "") }
     val rows = remember { mutableStateListOf<PlanRow>().apply {
-        addAll(plan.items.map { PlanRow(it.name, (it.paise / 100).toString()) })
+        addAll(plan.items.map { PlanRow(it.name, (it.paise / 100).toString(), it.category, it.sub) })
     } }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) PlanCategoryPicker(rows, { c, sub -> rows.add(PlanRow(PlanAlloc.nameOf(c, sub), "", c, sub)); picking = false }) { picking = false }
     val presets = listOf("Rent", "Send home", "Savings / SIP", "EMI", "School fees", "Insurance")
 
     val typedIncome = (income.toLongOrNull() ?: 0L) * 100
@@ -162,7 +165,7 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
                 modifier = Modifier.padding(top = 16.dp).rise(490)
             )
             rows.forEachIndexed { i, row ->
-                key(row) {
+                if (row.category == null) key(row) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp).rise(0).clip(RoundedCornerShape(18.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -196,13 +199,19 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
                 }
                 AssistChip(onClick = { rows.add(PlanRow("", "")) }, label = { Text("+ Other", fontSize = 12.sp) }, shape = CircleShape)
             }
+            Text("Set aside by category", style = MaterialTheme.typography.labelLarge)
+            PlanCategoryRows(rows)
+            FilledTonalButton({ picking = true }, Modifier.fillMaxWidth().padding(vertical = 12.dp), shape = CircleShape) {
+                Text("+ Add category / sub category")
+            }
         }
         Button(
             {
                 val items = rows.mapNotNull { r ->
                     val amount = r.amount.toLongOrNull() ?: return@mapNotNull null
-                    if (r.name.isBlank() || amount <= 0) null else PlanItem(r.name.trim().take(30), amount * 100)
-                }.distinctBy { it.name.lowercase() }
+                    if (r.name.isBlank() || amount <= 0) null
+                    else PlanItem(if (r.category == null) r.name.trim().take(30) else r.name, amount * 100, r.category, r.sub)
+                }.sortedBy { it.category == null }.distinctBy { it.name.lowercase() }
                 onSave(plan.copy(incomePaise = (income.toLongOrNull() ?: 0L) * 100, items = items))
             },
             Modifier.fillMaxWidth().padding(vertical = 12.dp).height(54.dp).rise(650)
@@ -240,7 +249,9 @@ private fun SplitBar(amounts: List<Long>, whole: Long) {
 @Composable
 private fun PlanSaved(d: Dashboard, plan: Plan, onDone: () -> Unit) {
     val s = planSummary(d, plan) ?: return
-    val biggest = plan.items.maxOf { it.paise }.coerceAtLeast(1)
+    // One jar for each category, however many sub categories it has.
+    val jars = plan.items.groupBy { it.category ?: it.name }.map { (name, list) -> PlanItem(name, list.sumOf { it.paise }) }
+    val biggest = jars.maxOf { it.paise }.coerceAtLeast(1)
     val over = s.leftToSpend < 0
 
     val answer = remember { Animatable(0f) }
@@ -265,7 +276,7 @@ private fun PlanSaved(d: Dashboard, plan: Plan, onDone: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center
                 )
             }
-            plan.items.chunked(3).forEachIndexed { line, items ->
+            jars.chunked(3).forEachIndexed { line, items ->
                 FallingCoins(items.size, 300 + line * 450)
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                     items.forEachIndexed { i, item ->
