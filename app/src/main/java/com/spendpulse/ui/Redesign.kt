@@ -350,48 +350,66 @@ fun BrandBar(onNotices: () -> Unit, onSettings: () -> Unit) {
     }
 }
 
-/** Four tabs with Add in the middle. A pill slides to the chosen tab and its icon jumps. */
+/** Four tabs with Add in the middle. The chosen tab's icon rides in a bubble that slides above the bar. */
 @Composable
-fun FloatingBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit) {
+fun FloatingBar(items: List<Pair<String, ImageVector>>, selected: Int, open: Boolean, onSelect: (Int) -> Unit, onAdd: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    var presses by remember { mutableIntStateOf(0) }
-    val turn by animateFloatAsState(presses * 180f, spring(dampingRatio = .5f, stiffness = Spring.StiffnessLow), label = "add")
+    val dark = c.background.luminance() < .5f
+    val barColor = if (dark) c.surfaceVariant else Color(0xFF14201C)
+    val quiet = if (dark) c.onSurfaceVariant else Color(0xFF96A8A0)
+    val lime = Color(0xFFC3E59C)
+    val ink = Color(0xFF14201C)
+    // The + turns into a cross while its choices are open, and spins a little on every tab change.
+    val turn by animateFloatAsState(
+        (if (selected < items.size) selected * 90f else 0f) + if (open) 135f else 0f,
+        spring(dampingRatio = .6f, stiffness = Spring.StiffnessLow), label = "add"
+    )
     Box(Modifier.fillMaxWidth().background(c.background).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Surface(shape = RoundedCornerShape(30.dp), color = c.surfaceVariant, shadowElevation = 6.dp) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
-                val plus = 64.dp
-                val slot = (maxWidth - plus) / items.size
-                if (selected < items.size) {
-                    val x by animateDpAsState(
-                        slot * selected + if (selected >= items.size / 2) plus else 0.dp,
-                        spring(dampingRatio = .65f, stiffness = Spring.StiffnessMediumLow), label = "pill"
-                    )
-                    Box(Modifier.offset(x = x).width(slot).height(58.dp).clip(RoundedCornerShape(22.dp)).background(Pastel.GREEN.color))
-                }
-                Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
-                    items.forEachIndexed { i, (label, icon) ->
-                        if (i == items.size / 2) Box(Modifier.width(plus), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier.size(52.dp).pressable { presses++; onAdd() }.clip(CircleShape).background(c.primary),
-                                contentAlignment = Alignment.Center
-                            ) { Text("+", Modifier.graphicsLayer { rotationZ = turn }, fontSize = 28.sp, color = c.onPrimary) }
-                        }
-                        val on = i == selected
-                        val jump by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = .35f, stiffness = Spring.StiffnessLow), label = "jump")
-                        Column(
-                            Modifier.width(slot).fillMaxHeight().clip(RoundedCornerShape(22.dp)).clickable { onSelect(i) },
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(icon, label, Modifier.size(22.dp).graphicsLayer {
-                                scaleX = 1f + .2f * jump; scaleY = scaleX; translationY = -2.dp.toPx() * jump
-                            }, tint = if (on) c.onSurface else c.onSurfaceVariant)
-                            Text(label, fontSize = with(LocalDensity.current) { 10.dp.toSp() },
-                                lineHeight = with(LocalDensity.current) { 14.dp.toSp() }, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                                color = if (on) c.onSurface else c.onSurfaceVariant)
-                        }
-                    }
+        // Taller than the bar itself, to leave room for the bubble standing above it.
+        BoxWithConstraints(Modifier.fillMaxWidth().height(88.dp)) {
+            val plus = 64.dp
+            val slot = (maxWidth - plus) / items.size
+            fun centre(i: Int) = slot * i + slot / 2 + if (i >= items.size / 2) plus else 0.dp
+            Surface(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp),
+                shape = RoundedCornerShape(26.dp), color = barColor, shadowElevation = 6.dp
+            ) {}
+            val shown = selected < items.size
+            val target = if (shown) centre(selected) else centre(0)
+            val x by animateDpAsState(target, spring(dampingRatio = .65f, stiffness = Spring.StiffnessMediumLow), label = "bubble")
+            // It sinks into the bar while travelling and comes back up as it arrives.
+            val dip = (kotlin.math.abs((x - target).value) / slot.value).coerceIn(0f, 1f) * 10f
+            if (shown) Box(
+                Modifier.offset(x = x - 28.dp, y = dip.dp).size(56.dp).clip(CircleShape).background(c.background),
+                contentAlignment = Alignment.Center
+            ) {
+                val near = items.indices.minByOrNull { kotlin.math.abs((centre(it) - x).value) } ?: 0
+                Box(Modifier.size(46.dp).clip(CircleShape).background(lime), Alignment.Center) {
+                    Icon(items[near].second, null, Modifier.size(24.dp), tint = ink)
                 }
             }
+            items.forEachIndexed { i, (label, icon) ->
+                val on = i == selected
+                // The bar's own icon steps out of the way as the bubble passes over it.
+                val away = if (shown) (kotlin.math.abs((x - centre(i)).value) / slot.value - .3f).coerceIn(0f, 1f) else 1f
+                val color by animateColorAsState(if (on) lime else quiet, label = "tabColor")
+                Column(
+                    Modifier.offset(x = centre(i) - slot / 2, y = 24.dp).width(slot).height(64.dp)
+                        .clip(RoundedCornerShape(22.dp)).clickable { onSelect(i) }.padding(bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom
+                ) {
+                    Icon(icon, label, Modifier.size(22.dp).graphicsLayer { alpha = (away * 2f).coerceAtMost(1f) }, tint = color)
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, fontSize = with(LocalDensity.current) { 10.dp.toSp() },
+                        lineHeight = with(LocalDensity.current) { 14.dp.toSp() }, maxLines = 1, softWrap = false,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = color)
+                }
+            }
+            Box(
+                Modifier.offset(x = maxWidth / 2 - 26.dp, y = 30.dp).size(52.dp).pressable { onAdd() }
+                    .clip(CircleShape).background(c.primary),
+                contentAlignment = Alignment.Center
+            ) { Text("+", Modifier.graphicsLayer { rotationZ = turn }, fontSize = 28.sp, color = c.onPrimary) }
         }
     }
 }

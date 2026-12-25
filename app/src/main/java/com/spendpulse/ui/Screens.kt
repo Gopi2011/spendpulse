@@ -155,7 +155,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
         topBar = {
             BrandBar(onNotices = { tab = 7 }, onSettings = { tab = 4 })
         },
-        bottomBar = { FloatingBar(tabs, tab, { tab = it }) { showFan = true } }
+        bottomBar = { FloatingBar(tabs, tab, showFan, { tab = it }) { showFan = true } }
     ) { inner ->
         // Changing tabs has no direction: one screen simply fades into the next.
         AnimatedContent<Int>(

@@ -114,7 +114,6 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
     } }
     var picking by remember { mutableStateOf(false) }
     if (picking) PlanCategoryPicker(rows, { c, sub -> rows.add(PlanRow(PlanAlloc.nameOf(c, sub), "", c, sub)); picking = false }) { picking = false }
-    val presets = listOf("Rent", "Send home", "Savings / SIP", "EMI", "School fees", "Insurance")
 
     val typedIncome = (income.toLongOrNull() ?: 0L) * 100
     val base = if (typedIncome > 0) typedIncome else d.income
@@ -160,10 +159,6 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 placeholder = { Text(if (d.income > 0) "Leave empty to use ${rupees(d.income)} received" else "e.g. 65000") }
             )
-            Text(
-                "Set aside first", style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 16.dp).rise(490)
-            )
             rows.forEachIndexed { i, row ->
                 if (row.category == null) key(row) {
                     Row(
@@ -185,21 +180,10 @@ private fun PlanForm(d: Dashboard, plan: Plan, isNew: Boolean, onClose: () -> Un
                     }
                 }
             }
-            Column(Modifier.rise(570).padding(top = 8.dp, bottom = 12.dp)) {
-                Text("Add", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                presets.filter { p -> rows.none { it.name.equals(p, true) } }.chunked(3).forEach { line ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        line.forEach { p ->
-                            AssistChip(
-                                onClick = { rows.add(PlanRow(p, "")) }, modifier = Modifier.bouncy(),
-                                label = { Text(p, fontSize = 12.sp) }, shape = CircleShape
-                            )
-                        }
-                    }
-                }
-                AssistChip(onClick = { rows.add(PlanRow("", "")) }, label = { Text("+ Other", fontSize = 12.sp) }, shape = CircleShape)
-            }
-            Text("Set aside by category", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Set aside by category", style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 16.dp).rise(490)
+            )
             PlanCategoryRows(rows)
             FilledTonalButton({ picking = true }, Modifier.fillMaxWidth().padding(vertical = 12.dp), shape = CircleShape) {
                 Text("+ Add category / sub category")
