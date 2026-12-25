@@ -28,6 +28,13 @@ class MonthCycleTest {
         assertEquals(d(2025, 12, 26), MonthCycle.start(0, d(2026, 1, 3), 26))
     }
 
+    @Test fun lateDaysFallOnTheLastDayOfShortMonths() {
+        assertEquals(d(2026, 1, 31), MonthCycle.start(0, d(2026, 2, 27), 31))
+        assertEquals(d(2026, 2, 28), MonthCycle.start(0, d(2026, 2, 28), 31))
+        assertEquals(d(2026, 3, 31), MonthCycle.start(1, d(2026, 2, 28), 31))
+        assertEquals(d(2026, 4, 30), MonthCycle.start(0, d(2026, 4, 30), 31))
+    }
+
     @Test fun leftoverCarriesAndNeverGoesNegative() {
         val items = listOf(
             flow(d(2026, 9, 5), 1000, false), flow(d(2026, 9, 9), 400, true),   // +600

@@ -104,9 +104,13 @@ object DueMath {
     }
 
     /** Money still owed this month, including anything late. */
-    fun stillToPay(items: List<DueItem>, today: LocalDate, includePurchases: Boolean): Long =
+    fun stillToPay(
+        items: List<DueItem>, today: LocalDate, includePurchases: Boolean,
+        /** The first day that belongs to the next month; the calendar month unless salary day says otherwise. */
+        until: LocalDate = today.withDayOfMonth(1).plusMonths(1)
+    ): Long =
         items.filter { !it.due.cancelled && it.status != DueStatus.EXPIRED && (includePurchases || !it.due.fromPurchase) }
-            .sumOf { i -> i.periods.count { !it.paid && monthIndex(it.date) <= monthIndex(today) } * i.due.paise }
+            .sumOf { i -> i.periods.count { !it.paid && it.date.isBefore(until) } * i.due.paise }
 
     fun paidThisMonth(items: List<DueItem>, today: LocalDate): Long =
         items.sumOf { i -> i.periods.count { it.paid && monthIndex(it.date) == monthIndex(today) } * i.due.paise }

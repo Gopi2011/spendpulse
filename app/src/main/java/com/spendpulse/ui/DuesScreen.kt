@@ -170,7 +170,11 @@ fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: Long?, onSeeAll: () ->
         val base = budget?.takeIf { it > 0 } ?: d.income.takeIf { it > 0 }
         if (base != null) {
             // Purchases split into EMIs are already inside "spent", so they are not taken off twice.
-            val owed = DueMath.stillToPay(all, today, includePurchases = false)
+            val cycle by com.spendpulse.data.MonthCycle.settings.collectAsState()
+            val owed = DueMath.stillToPay(
+                all, today, includePurchases = false,
+                until = com.spendpulse.data.MonthCycle.start(1, today, cycle.startDay)
+            )
             val free = base - d.spent - owed
             PastelCard(Pastel.GREEN, Modifier.fillMaxWidth(), onClick = onSeeAll) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

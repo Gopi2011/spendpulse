@@ -1,5 +1,6 @@
 package com.spendpulse.ui
 
+import com.spendpulse.data.SUB_BUDGET
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -107,14 +108,30 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
     }
 }
 
+/** The budget Home measures against, and the spending that counts towards it. */
+class HomeBudget(val limit: Long, val spent: Long, val fromCategories: Boolean)
+
+/**
+ * The Overall budget if there is one. Without it, the category budgets added up, counting only
+ * what was spent in those categories.
+ */
+fun homeBudget(d: Dashboard, budgets: Map<String, Long>): HomeBudget? {
+    budgets["Total"]?.let { return HomeBudget(it, d.spent, false) }
+    val own = budgets.filterKeys { !it.contains(SUB_BUDGET) }
+    if (own.isEmpty()) return null
+    return HomeBudget(own.values.sum(), d.byCategory.filter { it.first in own }.sumOf { it.second }, true)
+}
+
 /** The month's spend on the wallet card: the total, a bar against the budget, money in and left. */
 @Composable
-fun HeroBlock(d: Dashboard, limit: Long?) {
+fun HeroBlock(d: Dashboard, budget: HomeBudget?) {
+    val limit = budget?.limit
+    val used = budget?.spent ?: d.spent
     val cap = limit ?: (d.income + d.carried).takeIf { it > 0 }
-    val over = limit != null && d.spent > limit
+    val over = limit != null && used > limit
     val budgetNote = when {
-        limit != null && over -> "Over budget by ${rupees(d.spent - limit)}"
-        limit != null -> "of ${rupees(limit)} budget"
+        limit != null && over -> "Over budget by ${rupees(used - limit)}"
+        limit != null -> "of ${rupees(limit)} " + if (budget.fromCategories) "category budgets" else "budget"
         cap != null -> "${d.spent * 100 / cap}% of ${if (d.carried > 0) "money" else "income"} used"
         else -> null
     }
@@ -122,30 +139,32 @@ fun HeroBlock(d: Dashboard, limit: Long?) {
         title = "Spent in ${d.label.substringBefore(' ')}",
         amount = rupees(rolling(d.spent)),
         note = listOfNotNull(budgetNote, d.carried.takeIf { it > 0 }?.let { "${rupees(it)} carried over" }, "${rupees(d.spent / d.elapsedDays.coerceAtLeast(1))} a day").joinToString(" · ").ifEmpty { null },
-        fraction = cap?.let { d.spent.toFloat() / it.coerceAtLeast(1) },
+        fraction = cap?.let { used.toFloat() / it.coerceAtLeast(1) },
         over = over,
         inLabel = "Income", inValue = rupees(d.income),
-        outLabel = "Left", outValue = rupees(d.income + d.carried - d.spent)
+        // With a budget set, "left" means left of the budget, the same figure the Budget tile shows.
+        outLabel = if (over) "Over" else if (limit != null) "Budget left" else "Left",
+        outValue = rupees(if (limit != null) kotlin.math.abs(limit - used) else d.income + d.carried - d.spent)
     )
 }
 
 @Composable
-fun HomeTiles(d: Dashboard, limit: Long?, onSpending: () -> Unit, onBudget: () -> Unit) {
+fun HomeTiles(d: Dashboard, budget: HomeBudget?, onSpending: () -> Unit, onBudget: () -> Unit) {
     val count = d.txns.count { it.isDebit && !it.excluded }
     val upTo = if (d.isCurrentMonth) d.today.coerceIn(0, d.daily.size) else d.daily.size
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MiniCard(Pastel.BLUE, "Spending", rupees(d.spent), if (count == 1) "1 payment" else "$count payments", Modifier.weight(1f), onSpending) {
             Spark(d.daily.take(upTo).takeLast(10), MaterialTheme.colorScheme.secondary, Modifier.fillMaxWidth().height(46.dp))
         }
-        val left = limit?.let { it - d.spent }
+        val left = budget?.let { it.limit - it.spent }
         MiniCard(
             Pastel.PEACH, "Budget",
             if (left == null) "Not set" else rupees(kotlin.math.abs(left)),
-            when { left == null -> "Tap to set one"; left < 0 -> "over"; else -> "left this month" },
+            when { left == null -> "Tap to set one"; left < 0 -> "over"; else -> if (budget?.fromCategories == true) "left in categories" else "left this month" },
             Modifier.weight(1f), onBudget
         ) {
             ArtView(Art.COINS, Modifier.size(56.dp).align(Alignment.End))
-            if (limit != null) FillBar(d.spent.toFloat() / limit.coerceAtLeast(1), MaterialTheme.colorScheme.onSurface)
+            if (budget != null) FillBar(budget.spent.toFloat() / budget.limit.coerceAtLeast(1), MaterialTheme.colorScheme.onSurface)
         }
     }
 }

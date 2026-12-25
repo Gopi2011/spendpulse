@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -33,7 +34,7 @@ object MonthCycle {
     fun load(ctx: Context) {
         val p = prefs(ctx)
         settings.value = MonthSettings(
-            p.getInt("start_day", 1).coerceIn(1, 28),
+            p.getInt("start_day", 1).coerceIn(1, 31),
             if (p.contains("carry_from")) p.getLong("carry_from", 0L) else null,
             p.getBoolean("auto", false),
             p.getBoolean("salary_seen", false)
@@ -41,7 +42,7 @@ object MonthCycle {
     }
 
     fun setStartDay(ctx: Context, day: Int) {
-        val d = day.coerceIn(1, 28)
+        val d = day.coerceIn(1, 31)
         prefs(ctx).edit().putInt("start_day", d).putBoolean("auto", false).apply()
         settings.value = settings.value.copy(startDay = d, auto = false)
     }
@@ -61,7 +62,7 @@ object MonthCycle {
             },
             incomePaise
         ) ?: return
-        val day = found.dayOfMonth.coerceAtMost(28)
+        val day = found.dayOfMonth
         if (day == now.startDay && now.salarySeen) return
         prefs(ctx).edit().putInt("start_day", day).putBoolean("salary_seen", true).apply()
         settings.value = now.copy(startDay = day, salarySeen = true)
@@ -86,9 +87,13 @@ object MonthCycle {
 
     /** First day of the month [offset] months from the one holding [today]. */
     fun start(offset: Int, today: LocalDate, startDay: Int): LocalDate {
-        val current = today.withDayOfMonth(startDay).let { if (today.dayOfMonth >= startDay) it else it.minusMonths(1) }
-        return current.plusMonths(offset.toLong())
+        val month = YearMonth.from(today)
+        val current = if (today.isBefore(startIn(month, startDay))) month.minusMonths(1) else month
+        return startIn(current.plusMonths(offset.toLong()), startDay)
     }
+
+    /** A day the month is too short for (31 in April, 30 in February) means its last day. */
+    private fun startIn(month: YearMonth, startDay: Int): LocalDate = month.atDay(minOf(startDay, month.lengthOfMonth()))
 
     fun millis(d: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long = d.atStartOfDay(zone).toInstant().toEpochMilli()
 
@@ -96,8 +101,9 @@ object MonthCycle {
 
     /** Start (inclusive) and end (exclusive) of a month, in millis. */
     fun range(offset: Int): Pair<Long, Long> {
-        val s = start(offset, LocalDate.now(), settings.value.startDay)
-        return millis(s) to millis(s.plusMonths(1))
+        val today = LocalDate.now()
+        val day = settings.value.startDay
+        return millis(start(offset, today, day)) to millis(start(offset + 1, today, day))
     }
 
     /** 1 for the first day of the month that began at [startMs]. */
@@ -112,10 +118,11 @@ object MonthCycle {
         var balance = 0L
         while (month.isBefore(until)) {
             val a = millis(month, zone)
-            val b = millis(month.plusMonths(1), zone)
+            val next = start(1, month, startDay)
+            val b = millis(next, zone)
             val net = items.sumOf { if (it.at >= a && it.at < b) (if (it.isDebit) -it.paise else it.paise) else 0L }
             balance = (balance + net).coerceAtLeast(0L)
-            month = month.plusMonths(1)
+            month = next
         }
         return balance
     }

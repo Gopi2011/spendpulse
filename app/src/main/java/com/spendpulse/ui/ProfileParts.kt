@@ -154,6 +154,7 @@ private fun ProfileTile(
 }
 
 /** Four choices people change often, as tiles. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickChoices() {
     val ctx = LocalContext.current
@@ -163,6 +164,7 @@ internal fun QuickChoices() {
     val cycle by MonthCycle.settings.collectAsState()
     var pickDay by remember { mutableStateOf(false) }
     var pickApp by remember { mutableStateOf(false) }
+    var calendar by remember { mutableStateOf(false) }
     val carry = cycle.carryFrom != null
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -201,21 +203,29 @@ internal fun QuickChoices() {
             onClick = { MonthCycle.setAuto(ctx); pickDay = false },
             label = { Text("Automatic, when salary is credited") }
         )
-        (1..28).chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                week.forEach { day ->
-                    val on = !cycle.auto && day == cycle.startDay
-                    Box(
-                        Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
-                            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .pressable { MonthCycle.setStartDay(ctx, day); pickDay = false },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("$day", color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = { pickDay = false; calendar = true }) { Text("Pick the date from a calendar") }
+    }
+
+    if (calendar) {
+        // Only the day of the month is kept. It opens on the current choice.
+        val now = java.time.LocalDate.now()
+        val shown = MonthCycle.start(0, now, cycle.startDay)
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = shown.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { calendar = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    picker.selectedDateMillis?.let {
+                        val day = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).dayOfMonth
+                        MonthCycle.setStartDay(ctx, day)
                     }
-                }
-            }
-        }
+                    calendar = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { calendar = false }) { Text("Cancel") } }
+        ) { DatePicker(state = picker) }
     }
 
     if (pickApp) ProfileSheet("Default UPI app", "Picked first in Scan & pay", { pickApp = false }) {

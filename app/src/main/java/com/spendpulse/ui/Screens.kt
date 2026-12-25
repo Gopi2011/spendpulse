@@ -209,9 +209,9 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
                 NoteNudge(d, vm)
             }
         }
-        item { Box(Modifier.enter(0)) { HeroBlock(d, budgets["Total"]) } }
+        item { Box(Modifier.enter(0)) { HeroBlock(d, homeBudget(d, budgets)) } }
         if (d.isCurrentMonth) item { Box(Modifier.enter(1)) { DuesHomeCard(vm, d, budgets["Total"]) { onTab(6) } } }
-        item { Box(Modifier.enter(1)) { HomeTiles(d, budgets["Total"], { onTab(1) }, { onTab(3) }) } }
+        item { Box(Modifier.enter(1)) { HomeTiles(d, homeBudget(d, budgets), { onTab(1) }, { onTab(3) }) } }
         if (d.prevByCategory.isNotEmpty()) item { Box(Modifier.enter(2)) { CompareCard(d) { onTab(1) } } }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()
