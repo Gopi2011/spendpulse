@@ -73,6 +73,7 @@ import com.spendpulse.data.SmsAlertFloor
 import com.spendpulse.data.Txn
 import com.spendpulse.parser.Categorizer
 import com.spendpulse.security.AppLock
+import kotlinx.coroutines.launch
 import com.spendpulse.security.canUseBiometric
 import com.spendpulse.security.promptBiometric
 import java.text.DateFormat
@@ -234,7 +235,10 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
 @Composable
 fun InsightsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTab: (Int) -> Unit) {
     var section by rememberSaveable { mutableIntStateOf(0) }
-    LazyColumn(contentPadding = pad, verticalArrangement = gap) {
+    val rhythm = rememberRhythm(d)
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LazyColumn(state = scroll, contentPadding = pad, verticalArrangement = gap) {
         item { Text("Spending", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item { Box(Modifier.enter(0)) { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) } }
         item {
@@ -245,13 +249,15 @@ fun InsightsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, 
             }
         }
         if (section == 0) {
-            item { Box(Modifier.enter(1)) { DailyRhythm(d) { t -> vm.selected.value = t.id } } }
-            item {
+            // Folding a long list goes back to the rhythm card, the fourth item here.
+            dailyRhythm(rhythm, onLess = { scope.launch { scroll.scrollToItem(3) } }) { t -> vm.selected.value = t.id }
+            // Keyed, so they stay put while the list above them grows and shrinks.
+            item(key = "stats") {
                 val plan by com.spendpulse.data.MoneyPlan.plan.collectAsState()
                 StatsRow(d, budgets["Total"], planSummary(d, plan)?.leftToSpend)
             }
-            item { MoneyFlow(d) }
-            item { TopMerchants(d.txns) }
+            item(key = "flow") { MoneyFlow(d) }
+            item(key = "merchants") { TopMerchants(d.txns) }
         }
         if (section == 1) {
             item { CardsRow(vm) { onTab(2) } }

@@ -187,7 +187,17 @@ fun MiniCard(
 
 class RhythmDay(val day: Int, val weekday: String, val total: Long, val count: Int, val date: Int = day)
 
-/** A week of spending as tall pills. Tap a day; the arrows move a week at a time. */
+/** The days shown together with [day], counted from 1. The last week reaches back so it is always full. */
+fun weekOf(day: Int, days: Int): IntRange {
+    val week = (day - 1).coerceIn(0, days - 1) / 7
+    val start = (week * 7).coerceAtMost((days - 7).coerceAtLeast(0))
+    return start + 1..(start + 7).coerceAtMost(days)
+}
+
+/**
+ * A week of spending as tall pills. Tap a day; the arrows move a week at a time.
+ * With [wholeWeek] on, no single day stands out: the card is about all seven.
+ */
 @Composable
 fun RhythmCard(
     days: List<RhythmDay>,
@@ -197,12 +207,13 @@ fun RhythmCard(
     amount: String,
     foot: String,
     art: Art,
+    wholeWeek: Boolean = false,
+    onWeek: (Int) -> Unit,
     onSelect: (Int) -> Unit
 ) {
     if (days.isEmpty()) return
-    val week = (selected - 1).coerceIn(0, days.size - 1) / 7
-    val start = (week * 7).coerceAtMost((days.size - 7).coerceAtLeast(0))
-    val shown = days.subList(start, (start + 7).coerceAtMost(days.size))
+    val week = weekOf(selected, days.size)
+    val shown = days.subList(week.first - 1, week.last)
     val max = shown.maxOf { it.total }.coerceAtLeast(1L).toFloat()
     val strong = MaterialTheme.colorScheme.secondary
     val ink = MaterialTheme.colorScheme.onSurface
@@ -222,8 +233,8 @@ fun RhythmCard(
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             shown.forEachIndexed { index, d -> key(d.day) {
-                val on = d.day == selected
-                val pill by animateColorAsState(if (on) paper.copy(alpha = .65f) else Color.Transparent, label = "pill")
+                val on = wholeWeek || d.day == selected
+                val pill by animateColorAsState(if (on && !wholeWeek) paper.copy(alpha = .65f) else Color.Transparent, label = "pill")
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(pill)
                         .clickable { onSelect(d.day) }.padding(vertical = 8.dp),
@@ -254,9 +265,9 @@ fun RhythmCard(
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            RoundKey(Arrow.LEFT, start > 0) { onSelect((shown.first().day - 1).coerceAtLeast(1)) }
+            RoundKey(Arrow.LEFT, week.first > 1) { onWeek((shown.first().day - 1).coerceAtLeast(1)) }
             Text("${shown.first().date} \u2013 ${shown.last().date} \u00b7 " + rupees(shown.sumOf { it.total }), style = MaterialTheme.typography.labelLarge)
-            RoundKey(Arrow.RIGHT, shown.last().day < days.size) { onSelect((shown.last().day + 7).coerceAtMost(days.size)) }
+            RoundKey(Arrow.RIGHT, week.last < days.size) { onWeek((shown.last().day + 7).coerceAtMost(days.size)) }
         }
     }
 }

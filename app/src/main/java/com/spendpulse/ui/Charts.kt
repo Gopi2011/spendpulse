@@ -60,7 +60,7 @@ private fun categoryColor(name: String, order: List<String>): Color {
 
 /** The whole month as a calendar: the darker a day, the more went out. Tap one to see it. */
 @Composable
-fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
+fun DayByDay(d: Dashboard, picked: Int?, onTap: (Int) -> Unit) {
     val days = d.daily.size.coerceAtLeast(1)
     val spends = remember(d.txns) { d.txns.filter { it.isDebit && !it.excluded } }
     val byDay = remember(spends, days) {
@@ -72,7 +72,6 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
     val total = totals.values.sum()
     val top = (totals.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
     val quiet = (1..lastDay).count { (totals[it] ?: 0L) == 0L }
-    var picked by remember(d.label) { mutableStateOf<Int?>(null) }
     val strong = MaterialTheme.colorScheme.secondary
     val ink = MaterialTheme.colorScheme.onSurface
     val paper = MaterialTheme.colorScheme.background
@@ -108,7 +107,7 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
                                     2.dp, if (picked == day) ink else if (today) Color(0xFFE8712A) else Color.Transparent,
                                     RoundedCornerShape(12.dp)
                                 )
-                                .clickable(enabled = !future) { picked = if (picked == day) null else day },
+                                .clickable(enabled = !future) { onTap(day) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text("${d.dayNumber(day)}", fontSize = 12.sp, fontWeight = FontWeight.Medium,
@@ -126,23 +125,9 @@ fun DayByDay(d: Dashboard, categoryOrder: List<String>, onPick: (Txn) -> Unit) {
             val list = byDay[sel].orEmpty()
             Text(
                 if (list.isEmpty()) "${d.dayName(sel)} \u00b7 nothing spent"
-                else "${d.dayName(sel)} \u00b7 ${rupees(totals[sel] ?: 0)} \u00b7 ${list.size} payments",
+                else "${d.dayName(sel)} \u00b7 ${rupees(totals[sel] ?: 0)} \u00b7 ${list.size} " + if (list.size == 1) "payment" else "payments",
                 style = MaterialTheme.typography.labelLarge
             )
-            list.take(6).forEach { t ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onPick(t) }.padding(vertical = 8.dp),
-                    Arrangement.SpaceBetween, Alignment.CenterVertically
-                ) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(categoryColor(t.category, categoryOrder), RoundedCornerShape(2.dp)))
-                        Spacer(Modifier.width(8.dp))
-                        Text(payeeName(t), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(rupees(t.amountPaise), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            if (list.size > 6) Text("+ ${list.size - 6} more in Activity", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

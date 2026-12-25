@@ -16,6 +16,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -201,47 +204,200 @@ fun CompareCard(d: Dashboard, onOpen: () -> Unit) {
     }
 }
 
-/** The week view: pick a day, see what went out, tap a payment to open it. */
+/** How much of the month the daily rhythm lists. */
+enum class RhythmSpan(val label: String) { WEEK("Week"), MONTH("Month") }
+
+/** Payments listed before "Show more" is tapped. */
+const val RHYTHM_FIRST = 5
+
+/** The first [limit] payments across the days, keeping each with its day. */
+fun <T> firstPayments(days: List<Pair<Int, List<T>>>, limit: Int): List<Pair<Int, List<T>>> {
+    var left = limit
+    return days.map { (day, list) -> day to list.take(left).also { left -= it.size } }.filter { it.second.isNotEmpty() }
+}
+
+/** What the daily rhythm is showing. [byDay] holds each day's payments, biggest first. */
+class Rhythm(
+    val d: Dashboard, val byDay: Map<Int, List<com.spendpulse.data.Txn>>,
+    span: MutableState<RhythmSpan>, day: MutableIntState, picked: MutableState<Int?>, opened: MutableState<List<Any?>?>
+) {
+    var span by span
+        private set
+    /** The week card shows the week holding this day. */
+    var day by day
+        private set
+    /** The date whose payments are listed, or null for the whole week or month. */
+    var picked by picked
+        private set
+
+    /** Lists one date. Tapping the same date again goes back to the whole week or month. */
+    fun tap(date: Int) {
+        picked = if (picked == date) null else date
+        day = date
+    }
+
+    /** Moves to the week holding [date], keeping one date chosen if one was. */
+    fun moveTo(date: Int) {
+        if (picked != null) picked = date
+        day = date
+    }
+
+    /** A filter always starts with everything in it. */
+    fun show(s: RhythmSpan) {
+        span = s
+        picked = null
+    }
+
+    /** The days whose payments are listed, newest first. Days with nothing spent are left out. */
+    val listed: List<Int>
+        get() = (picked?.let { listOf(it) } ?: when (span) {
+            RhythmSpan.WEEK -> weekOf(day, d.daily.size).toList()
+            RhythmSpan.MONTH -> d.daily.indices.map { it + 1 }
+        }).filter { it in byDay }.sortedDescending()
+
+    /** Which list "Show more" was tapped on, so any other day, week or month starts short again. */
+    private var opened by opened
+    private val current: List<Any?> get() = listOf(d.label, span, this.day, this.picked)
+    var open: Boolean
+        get() = opened == current
+        set(value) { opened = if (value) current else null }
+
+    /** One day on its own is already named in the card above its list. */
+    val oneDay: Boolean get() = picked != null
+
+    fun nameOf(day: Int): String = if (d.isCurrentMonth && day == d.today) "Today" else d.dayName(day)
+}
+
 @Composable
-fun DailyRhythm(d: Dashboard, onPick: (com.spendpulse.data.Txn) -> Unit) {
-    if (d.daily.isEmpty()) return
-    val byDay = remember(d.txns) {
-        d.txns.filter { it.isDebit && !it.excluded }.groupBy { d.indexOf(it.timestamp) }
+fun rememberRhythm(d: Dashboard): Rhythm {
+    val byDay = remember(d) {
+        d.txns.filter { it.isDebit && !it.excluded }
+            .groupBy { d.indexOf(it.timestamp).coerceIn(1, d.daily.size.coerceAtLeast(1)) }
+            .mapValues { (_, l) -> l.sortedByDescending { it.amountPaise } }
     }
-    val names = listOf("M", "T", "W", "T", "F", "S", "S")
-    val days = d.daily.indices.map { i ->
-        val list = byDay[i + 1].orEmpty()
-        RhythmDay(i + 1, names[(d.firstWeekdayMon + i) % 7], list.sumOf { it.amountPaise }, list.size, d.dayNumber(i + 1))
+    val span = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(RhythmSpan.WEEK) }
+    val day = remember(d.label) { mutableIntStateOf(if (d.isCurrentMonth) d.today else 1) }
+    // The week opens on today's payments, the month on all of them.
+    val picked = remember(d.label) { mutableStateOf(if (span.value == RhythmSpan.WEEK) day.intValue else null) }
+    val opened = remember { mutableStateOf<List<Any?>?>(null) }
+    return remember(d, byDay, span, day, picked) { Rhythm(d, byDay, span, day, picked, opened) }
+}
+
+/**
+ * The daily rhythm and the payments behind it, for one date, a week or the month: the first few, then
+ * all of them after "Show more". Each day is its own list item, so a month with hundreds of
+ * payments still scrolls smoothly. [onLess] runs after the list is folded again.
+ */
+fun LazyListScope.dailyRhythm(r: Rhythm, onLess: () -> Unit, onPick: (com.spendpulse.data.Txn) -> Unit) {
+    if (r.d.daily.isEmpty()) return
+    item(key = "rhythm") { Box(Modifier.enter(1)) { RhythmTop(r) } }
+    val all = r.listed.map { it to r.byDay[it].orEmpty() }
+    val first = firstPayments(all, RHYTHM_FIRST)
+    val before = first.toMap()
+    items(if (r.open) all else first, key = { "rhythm-${it.first}" }) { (day, list) ->
+        DayPayments(
+            if (r.oneDay) null else r.nameOf(day), r.byDay[day].orEmpty().sumOf { it.amountPaise },
+            list, before[day]?.size ?: list.size, onPick
+        )
     }
-    var selected by remember(d.label) { mutableIntStateOf(if (d.isCurrentMonth) d.today else 1) }
-    val day = days.getOrNull(selected - 1) ?: days.first()
-    val list = byDay[day.day].orEmpty().sortedByDescending { it.amountPaise }
-    var month by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val order by com.spendpulse.data.CategoryStore.all.collectAsState()
+    val hidden = all.sumOf { it.second.size } - first.sumOf { it.second.size }
+    if (hidden > 0) item(key = "rhythm-more") {
+        ShowMore(r.open, hidden) {
+            r.open = !r.open
+            if (!r.open) onLess()
+        }
+    }
+}
+
+/** The Week and Month filter with the card it controls. Tapping a date in either shows that day. */
+@Composable
+private fun RhythmTop(r: Rhythm) {
+    val d = r.d
     Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !month, onClick = { month = false }, label = { Text("Week") }, shape = CircleShape)
-            FilterChip(selected = month, onClick = { month = true }, label = { Text("Whole month") }, shape = CircleShape)
-        }
-        if (month) DayByDay(d, order, onPick) else {
-        RhythmCard(
-            days = days,
-            today = if (d.isCurrentMonth) d.today else null,
-            selected = day.day,
-            title = if (d.isCurrentMonth && day.day == d.today) "Today" else d.dayName(day.day),
-            amount = rupees(rolling(day.total)),
-            foot = when (day.count) { 0 -> "Nothing spent"; 1 -> "1 payment"; else -> "${day.count} payments" },
-            art = list.firstOrNull()?.let { artFor(it.category) } ?: Art.COINS
-        ) { selected = it }
-        if (list.isNotEmpty()) Card(Modifier.fillMaxWidth().enter()) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                list.take(4).forEachIndexed { i, t -> TxnLine(t, showDivider = i > 0, onClick = { onPick(t) }) }
-                if (list.size > 4) Text(
-                    "+ ${list.size - 4} more in Activity",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp)
-                )
+            RhythmSpan.entries.forEach { s ->
+                FilterChip(selected = r.span == s, onClick = { r.show(s) }, label = { Text(s.label) }, shape = CircleShape)
             }
         }
+        if (r.span == RhythmSpan.MONTH) DayByDay(d, r.picked) { r.tap(it) }
+        else {
+            val names = listOf("M", "T", "W", "T", "F", "S", "S")
+            val days = d.daily.indices.map { i ->
+                val list = r.byDay[i + 1].orEmpty()
+                RhythmDay(i + 1, names[(d.firstWeekdayMon + i) % 7], list.sumOf { it.amountPaise }, list.size, d.dayNumber(i + 1))
+            }
+            val whole = r.picked == null
+            val week = weekOf(r.day, days.size)
+            val list = r.listed.flatMap { r.byDay[it].orEmpty() }
+            RhythmCard(
+                days = days,
+                today = if (d.isCurrentMonth) d.today else null,
+                selected = r.day,
+                title = if (whole) datesOf(d, week) else r.nameOf(r.day),
+                amount = rupees(rolling(list.sumOf { it.amountPaise })),
+                foot = when (list.size) { 0 -> "Nothing spent"; 1 -> "1 payment"; else -> "${list.size} payments" },
+                art = list.maxByOrNull { it.amountPaise }?.let { artFor(it.category) } ?: Art.COINS,
+                wholeWeek = whole,
+                onWeek = { r.moveTo(it) }
+            ) { r.tap(it) }
+        }
+    }
+}
+
+/** "22 – 28 December", or both months when the week crosses into the next one. */
+private fun datesOf(d: Dashboard, week: IntRange): String {
+    val from = d.dayName(week.first)
+    val to = d.dayName(week.last)
+    val sameMonth = from.substringAfter(' ') == to.substringAfter(' ')
+    return (if (sameMonth) "${d.dayNumber(week.first)}" else from) + " \u2013 " + to
+}
+
+/** Opens the rest of the list and folds it again. The arrow turns over as it does. */
+@Composable
+private fun ShowMore(open: Boolean, hidden: Int, onClick: () -> Unit) {
+    val turn by animateFloatAsState(
+        if (open) 180f else 0f, spring(dampingRatio = .55f, stiffness = Spring.StiffnessLow), label = "more"
+    )
+    Row(
+        Modifier.fillMaxWidth().pressable(onClick).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(if (open) "Show less" else "Show $hidden more", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.width(10.dp))
+        ArrowMark(size = 28.dp, arrow = Arrow.OPEN, turn = turn)
+    }
+}
+
+/** Rows opened by "Show more" rise into place one after another. */
+@Composable
+private fun RiseIn(order: Int, content: @Composable () -> Unit) {
+    val v = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { v.animateTo(1f, tween(320, order.coerceAtMost(8) * 45, FastOutSlowInEasing)) }
+    Box(Modifier.graphicsLayer { alpha = v.value; translationY = (1f - v.value) * 20.dp.toPx() }) { content() }
+}
+
+/**
+ * Payments of one day, with the whole day's [total]. [title] is left out when the card above
+ * already names the day. Rows from [risesFrom] on came with "Show more" and rise into place.
+ */
+@Composable
+private fun DayPayments(
+    title: String?, total: Long, list: List<com.spendpulse.data.Txn>, risesFrom: Int,
+    onPick: (com.spendpulse.data.Txn) -> Unit
+) {
+    Card(Modifier.fillMaxWidth().enter()) {
+        Column(Modifier.animateContentSize().padding(horizontal = 16.dp)) {
+            if (title != null) Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(rupees(total), style = MaterialTheme.typography.labelLarge)
+            }
+            list.forEachIndexed { i, t ->
+                key(t.id) {
+                    if (i < risesFrom) TxnLine(t, showDivider = i > 0, onClick = { onPick(t) })
+                    else RiseIn(i - risesFrom) { TxnLine(t, showDivider = i > 0, onClick = { onPick(t) }) }
+                }
+            }
         }
     }
 }
