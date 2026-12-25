@@ -104,16 +104,23 @@ fun MonthSwitcher(label: String, canGoNext: Boolean, onPrev: () -> Unit, onNext:
 }
 
 /** The budget Home measures against, and the spending that counts towards it. */
-class HomeBudget(val limit: Long, val spent: Long, val fromCategories: Boolean)
+class HomeBudget(val limit: Long, val spent: Long, val fromCategories: Boolean, val fromPlan: Boolean = false)
 
 /**
  * The Overall budget if there is one. Without it, the category budgets added up, counting only
- * what was spent in those categories.
+ * what was spent in those categories. With no budgets at all, what My plan sets aside and what
+ * has been paid towards it.
  */
-fun homeBudget(d: Dashboard, budgets: Map<String, Long>): HomeBudget? {
+fun homeBudget(d: Dashboard, budgets: Map<String, Long>, plan: com.spendpulse.data.Plan): HomeBudget? {
     budgets["Total"]?.let { return HomeBudget(it, d.spent, false) }
     val own = budgets.filterKeys { !it.contains(SUB_BUDGET) }
-    if (own.isEmpty()) return null
+    if (own.isEmpty()) {
+        val setAside = plan.items.sumOf { it.paise }
+        if (setAside <= 0) return null
+        val spends = d.txns.filter { it.isDebit && !it.excluded }
+        val paid = com.spendpulse.data.PlanAlloc.paid(plan.items, spends) { plan.links[com.spendpulse.data.OwnAccounts.keyOf(it)] }
+        return HomeBudget(setAside, paid.values.sum(), false, fromPlan = true)
+    }
     return HomeBudget(own.values.sum(), d.byCategory.filter { it.first in own }.sumOf { it.second }, true)
 }
 
@@ -125,8 +132,8 @@ fun HeroBlock(d: Dashboard, budget: HomeBudget?) {
     val cap = limit ?: (d.income + d.carried).takeIf { it > 0 }
     val over = limit != null && used > limit
     val budgetNote = when {
-        limit != null && over -> "Over budget by ${rupees(used - limit)}"
-        limit != null -> "of ${rupees(limit)} " + if (budget.fromCategories) "category budgets" else "budget"
+        limit != null && over -> (if (budget.fromPlan) "Over plan by " else "Over budget by ") + rupees(used - limit)
+        limit != null -> "of ${rupees(limit)} " + when { budget.fromPlan -> "in your plan"; budget.fromCategories -> "category budgets"; else -> "budget" }
         cap != null -> "${d.spent * 100 / cap}% of ${if (d.carried > 0) "money" else "income"} used"
         else -> null
     }
@@ -138,7 +145,7 @@ fun HeroBlock(d: Dashboard, budget: HomeBudget?) {
         over = over,
         inLabel = "Income", inValue = rupees(d.income),
         // With a budget set, "left" means left of the budget, the same figure the Budget tile shows.
-        outLabel = if (over) "Over" else if (limit != null) "Budget left" else "Left",
+        outLabel = if (over) "Over" else if (budget?.fromPlan == true) "Plan left" else if (limit != null) "Budget left" else "Left",
         outValue = rupees(if (limit != null) kotlin.math.abs(limit - used) else d.income + d.carried - d.spent)
     )
 }
@@ -155,7 +162,7 @@ fun HomeTiles(d: Dashboard, budget: HomeBudget?, onSpending: () -> Unit, onBudge
         MiniCard(
             Pastel.PEACH, "Budget",
             if (left == null) "Not set" else rupees(kotlin.math.abs(left)),
-            when { left == null -> "Tap to set one"; left < 0 -> "over"; else -> if (budget?.fromCategories == true) "left in categories" else "left this month" },
+            when { left == null -> "Tap to set one"; left < 0 -> "over"; budget?.fromPlan == true -> "left in your plan"; budget?.fromCategories == true -> "left in categories"; else -> "left this month" },
             Modifier.weight(1f), onBudget
         ) {
             ArtView(Art.COINS, Modifier.size(56.dp).align(Alignment.End))

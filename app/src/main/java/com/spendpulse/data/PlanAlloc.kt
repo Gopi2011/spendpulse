@@ -24,6 +24,11 @@ object PlanAlloc {
         return paid
     }
 
+    /** Money the plan still holds for EMIs and subscriptions, so their dues are not taken off twice. */
+    fun heldForDues(items: List<PlanItem>, paid: Map<String, Long>): Long =
+        items.filter { it.category == "EMI / Loans" || it.category == "Subscriptions" }
+            .sumOf { (it.paise - (paid[it.name] ?: 0L)).coerceAtLeast(0L) }
+
     /** How far the categories have gone past what was set aside for them, taken as a whole each. */
     fun overspent(items: List<PlanItem>, paid: Map<String, Long>): Long =
         items.filter { it.category != null }.groupBy { it.category }.values.sumOf { group ->

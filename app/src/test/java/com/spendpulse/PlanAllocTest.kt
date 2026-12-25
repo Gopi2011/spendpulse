@@ -27,6 +27,12 @@ class PlanAllocTest {
         assertEquals(mapOf("Send home" to 100L), paid)
     }
 
+    @Test fun duesAlreadyHeldByThePlan() {
+        val plan = listOf(PlanItem("EMI / Loans", 1000, "EMI / Loans"), PlanItem("Food", 200, "Food"))
+        assertEquals(600L, PlanAlloc.heldForDues(plan, mapOf("EMI / Loans" to 400L)))
+        assertEquals(0L, PlanAlloc.heldForDues(plan, mapOf("EMI / Loans" to 1500L)))
+    }
+
     @Test fun overspendingIsCountedPerCategory() {
         assertEquals(0L, PlanAlloc.overspent(items, mapOf("Food \u00b7 Lunch" to 450L)))
         assertEquals(50L, PlanAlloc.overspent(items, mapOf("Food \u00b7 Lunch" to 450L, "Food" to 100L, "Send home" to 900L)))

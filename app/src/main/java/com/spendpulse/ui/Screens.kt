@@ -202,6 +202,9 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
 
 @Composable
 fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTab: (Int) -> Unit) {
+    // One figure for every card on this screen, so they cannot disagree.
+    val plan by com.spendpulse.data.MoneyPlan.plan.collectAsState()
+    val budget = homeBudget(d, budgets, plan)
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Box(Modifier.enter(0)) { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) } }
         // One item for the status cards: each of them draws nothing when it has nothing to say,
@@ -215,9 +218,9 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
                 NoteNudge(d, vm)
             }
         }
-        item { Box(Modifier.enter(0)) { HeroBlock(d, homeBudget(d, budgets)) } }
-        if (d.isCurrentMonth) item { Box(Modifier.enter(1)) { DuesHomeCard(vm, d, budgets["Total"]) { onTab(6) } } }
-        item { Box(Modifier.enter(1)) { HomeTiles(d, homeBudget(d, budgets), { onTab(1) }, { onTab(3) }) } }
+        item { Box(Modifier.enter(0)) { HeroBlock(d, budget) } }
+        if (d.isCurrentMonth) item { Box(Modifier.enter(1)) { DuesHomeCard(vm, d, budget) { onTab(6) } } }
+        item { Box(Modifier.enter(1)) { HomeTiles(d, budget, { onTab(1) }, { onTab(3) }) } }
         if (d.prevByCategory.isNotEmpty()) item { Box(Modifier.enter(2)) { CompareCard(d) { onTab(1) } } }
         item {
             val subs by vm.recurring.collectAsStateWithLifecycle()

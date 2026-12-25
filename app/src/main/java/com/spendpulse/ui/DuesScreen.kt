@@ -153,7 +153,7 @@ private fun DueRow(item: DueItem, today: LocalDate, modifier: Modifier = Modifie
 
 /** Safe to spend, and the next three dues, on Home. */
 @Composable
-fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: Long?, onSeeAll: () -> Unit) {
+fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: HomeBudget?, onSeeAll: () -> Unit) {
     val all by vm.dues.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     if (all.isEmpty()) {
@@ -167,7 +167,11 @@ fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: Long?, onSeeAll: () ->
         return
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val base = budget?.takeIf { it > 0 } ?: d.income.takeIf { it > 0 }
+        val set = budget?.takeIf { it.limit > 0 }
+        val plan by MoneyPlan.plan.collectAsState()
+        // With a plan and an income, what the plan itself says is left to spend.
+        val summary = if (set?.fromPlan == true) planSummary(d, plan) else null
+        val base = summary?.income ?: set?.limit ?: (d.income + d.carried).takeIf { it > 0 }
         if (base != null) {
             // Purchases split into EMIs are already inside "spent", so they are not taken off twice.
             val cycle by com.spendpulse.data.MonthCycle.settings.collectAsState()
@@ -175,22 +179,37 @@ fun DuesHomeCard(vm: MainViewModel, d: Dashboard, budget: Long?, onSeeAll: () ->
                 all, today, includePurchases = false,
                 until = com.spendpulse.data.MonthCycle.start(1, today, cycle.startDay)
             )
-            val free = base - d.spent - owed
+            // Category budgets and the plan cover only what is in them, so they are measured their own way.
+            val partial = summary == null && set != null && (set.fromCategories || set.fromPlan)
+            val dues = if (summary != null) (owed - PlanAlloc.heldForDues(plan.items, summary.paidPerItem)).coerceAtLeast(0) else owed
+            val free = when {
+                summary != null -> summary.leftToSpend - dues
+                partial -> set!!.limit - set.spent
+                else -> base - d.spent - owed
+            }
             PastelCard(Pastel.GREEN, Modifier.fillMaxWidth(), onClick = onSeeAll) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (free >= 0) "Safe to spend" else "Short this month by", style = MaterialTheme.typography.titleSmall)
                         Text(rupees(kotlin.math.abs(free)), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
-                            (if (budget != null && budget > 0) "of your budget" else "of this month's income") +
-                                if (owed > 0) ", after ${rupees(owed)} of dues" else "",
+                            when {
+                                summary != null -> "by your plan"
+                                partial -> if (set?.fromPlan == true) "left in your plan" else "left in your category budgets"
+                                set != null -> "of your budget"
+                                else -> "of this month's income"
+                            } + when {
+                                partial -> if (owed > 0) ", ${rupees(owed)} of dues not included" else ""
+                                dues > 0 -> ", after ${rupees(dues)} of dues"
+                                else -> ""
+                            },
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     ArtView(Art.WALLET, Modifier.size(66.dp), float = false)
                 }
                 Spacer(Modifier.height(10.dp))
-                FillBar((d.spent + owed).toFloat() / base, MaterialTheme.colorScheme.onSurface)
+                FillBar((base - free).toFloat() / base, MaterialTheme.colorScheme.onSurface)
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
