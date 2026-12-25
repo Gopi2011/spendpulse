@@ -77,6 +77,7 @@ class SpendApp : Application() {
         try { com.spendpulse.data.NoticeStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.CategoryStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.BalanceStore.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.SimStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.MoneyPlan.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.MonthCycle.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.NotDuplicates.load(this) } catch (_: Throwable) {}

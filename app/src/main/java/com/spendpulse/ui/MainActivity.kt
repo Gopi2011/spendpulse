@@ -219,7 +219,10 @@ class MainActivity : FragmentActivity() {
     /** First run: read the last 90 days of bank SMS so totals are correct from day one. */
     private fun importOldMessagesOnce() {
         try {
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { com.spendpulse.data.BalanceStore.scanOnce(applicationContext) }
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.spendpulse.data.BalanceStore.scanOnce(applicationContext)
+                com.spendpulse.data.SimStore.scanOnce(applicationContext)
+            }
             lifecycleScope.launch {
                 try { com.spendpulse.data.EmiFetcher.scan(applicationContext) } catch (_: Exception) {}
             }

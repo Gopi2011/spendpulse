@@ -30,6 +30,28 @@ class CardPairsTest {
         assertEquals(2, CardPairs.merge(banks).size)
     }
 
+    @Test fun pairsBySimEvenWithTwoAccountsInOneBank() {
+        val out = CardPairs.merge(listOf(
+            card("9620", Instrument.ACCOUNT).copy(sim = 1), card("8042", Instrument.ACCOUNT).copy(sim = 2),
+            card("4375", Instrument.DEBIT_CARD).copy(sim = 1)
+        ))
+        assertEquals(listOf("acct|8042", "acct|9620+4375"), out.map { it.key })
+    }
+
+    @Test fun simJoinsNamesThatDiffer() {
+        val out = CardPairs.merge(listOf(
+            card("9620", Instrument.ACCOUNT, "Cbssbi").copy(sim = 1), card("4375", Instrument.DEBIT_CARD, "SBI").copy(sim = 1)
+        ))
+        assertEquals("acct|9620+4375", out.single().key)
+    }
+
+    @Test fun differentSimsStayApart() {
+        val out = CardPairs.merge(listOf(
+            card("8042", Instrument.ACCOUNT).copy(sim = 2), card("4375", Instrument.DEBIT_CARD).copy(sim = 1)
+        ))
+        assertEquals(2, out.size)
+    }
+
     @Test fun tappingTheJoinedCardShowsBothNumbers() {
         assertTrue(CardPairs.matches("acct|4821+9013", "acct|9013"))
         assertTrue(CardPairs.matches("acct|4821+9013", "acct|4821"))

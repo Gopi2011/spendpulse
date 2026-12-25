@@ -254,7 +254,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** One card per account seen this month, biggest spender first. */
-    val cards = combine(state, repo.all) { d, all ->
+    val cards = combine(state, repo.all, com.spendpulse.data.SimStore.all) { d, all, sims ->
         val sole = soleAccounts(all)
         d.txns.filter { it.isDebit && !it.excluded && (it.bank != null || it.account != null) }
             .groupBy { cardKeyOf(it, sole) }
@@ -269,7 +269,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // the same account can be worded both ways; go with whichever appears most
                     instrument = list.groupingBy { it.instrument }.eachCount().maxByOrNull { it.value }!!.key,
                     spentPaise = list.sumOf { it.amountPaise },
-                    count = list.size
+                    count = list.size,
+                    sim = list.firstNotNullOfOrNull { it.account }?.let { sims[it] } ?: sims[key.substringAfter('|')]
                 )
             }
             .let { CardPairs.merge(it) }
