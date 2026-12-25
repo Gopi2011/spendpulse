@@ -22,6 +22,9 @@ import com.spendpulse.data.DueItem
 import com.spendpulse.data.DueKind
 import com.spendpulse.data.DueStatus
 import com.spendpulse.data.DueStore
+import com.spendpulse.data.Notice
+import com.spendpulse.data.NoticeStore
+import com.spendpulse.data.NoticeType
 import com.spendpulse.data.EmiPlan
 import com.spendpulse.ui.MainActivity
 import com.spendpulse.ui.rupees
@@ -42,6 +45,7 @@ class DuesWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val ctx = applicationContext
             DueStore.load(ctx)
             EmiPlan.load(ctx)
+            NoticeStore.load(ctx)
             val today = LocalDate.now()
             val items = DueStore.items(DueStore.data.value, EmiPlan.all.value, AppDatabase.get(ctx).dao().allOnce(), today)
             for (item in items) remind(item, today)
@@ -64,6 +68,7 @@ class DuesWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             days <= 3 -> "soon"
             else -> return
         }
+        if (!NoticeStore.enabled(NoticeType.DUE)) return
         val marks = applicationContext.getSharedPreferences("due_alerts", Context.MODE_PRIVATE)
         val key = "${period.key}|$stage"
         if (marks.getBoolean(key, false)) return
@@ -84,6 +89,12 @@ class DuesWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             sub -> "No payment seen for ${due.name}"
             else -> "${due.name} EMI $whenText"
         }
+        NoticeStore.add(
+            Notice(
+                "due:$key", System.currentTimeMillis(), NoticeType.DUE, title,
+                Notice.amount(due.paise) + " \u00b7 " + period.date.dayOfMonth + "/" + period.date.monthValue
+            )
+        )
         if (notify(period.key, title, rupees(due.paise) + " \u00b7 " + period.date.dayOfMonth + "/" + period.date.monthValue)) {
             marks.edit().putBoolean(key, true).apply()
         }

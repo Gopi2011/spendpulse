@@ -67,7 +67,6 @@ class MainActivity : FragmentActivity() {
 
         ThemePref.load(applicationContext)
         AmountMask.load(applicationContext)
-        if (savedInstanceState == null) AmountMask.applyOnOpen()
         clearRepeatedRowsOnce()
         MerchantIcons.load(applicationContext)
         CategoryStore.load(applicationContext)

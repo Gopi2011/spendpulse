@@ -17,8 +17,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import com.spendpulse.data.SUB_BUDGET
 import com.spendpulse.data.subBudgetKey
 import com.spendpulse.security.Access
@@ -67,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spendpulse.data.CategoryStore
 import com.spendpulse.data.OwnAccounts
 import com.spendpulse.data.Instrument
+import com.spendpulse.data.NoticeType
 import com.spendpulse.data.SmsAlertFloor
 import com.spendpulse.data.Txn
 import com.spendpulse.parser.Categorizer
@@ -151,12 +150,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            val masked = AmountMask.hidden
-            BrandBar(
-                if (masked) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                if (masked) "Show amounts" else "Hide amounts",
-                onSettings = { tab = 4 }
-            ) { AmountMask.toggle() }
+            BrandBar(onNotices = { tab = 7 }, onSettings = { tab = 4 })
         },
         bottomBar = { FloatingBar(tabs, tab, { tab = it }) { showFan = true } }
     ) { inner ->
@@ -177,6 +171,15 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
                         3 -> BudgetsScreen(d, budgets, vm) { tab = 5 }
                         4 -> SettingsScreen(lock, activity, vm, onLockNow, { tab = 5 }) { changingPin = true }
                         6 -> DuesScreen(vm) { activity.onBackPressedDispatcher.onBackPressed() }
+                        7 -> NoticesScreen { n ->
+                            when (n.type) {
+                                NoticeType.BUDGET -> tab = 3
+                                NoticeType.DUE -> tab = 6
+                                NoticeType.REVIEW -> tab = 0
+                                else -> vm.selected.value = n.target
+                            }
+                            Unit
+                        }
                         else -> CategoriesScreen(vm, { activity.onBackPressedDispatcher.onBackPressed() }) { name ->
                             // Show what is filed there, across all months.
                             vm.query.value = name; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; tab = 2
@@ -780,6 +783,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
         item { Text("Profile", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item { ProfileHeader() }
         item { QuickChoices() }
+        item { NoticeSwitches() }
         item { SmsLimitsGroup(vm) }
         item { CategoryHeader(onClick = onCategories) }
         item {

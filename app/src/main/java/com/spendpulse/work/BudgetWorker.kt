@@ -15,6 +15,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.spendpulse.data.AppDatabase
+import com.spendpulse.data.Notice
+import com.spendpulse.data.NoticeStore
+import com.spendpulse.data.NoticeType
 import com.spendpulse.data.SUB_BUDGET
 import com.spendpulse.data.subBudgetKey
 import com.spendpulse.ui.rupees
@@ -36,6 +39,7 @@ object BudgetAlerts {
             val budgets = db.budgetDao().all().first()
             if (budgets.isEmpty()) return
 
+            NoticeStore.load(ctx)
             com.spendpulse.data.MonthCycle.load(ctx)
             com.spendpulse.data.MoneyPlan.load(ctx)
             com.spendpulse.data.MonthCycle.followSalary(ctx, db.dao().allOnce(), com.spendpulse.data.MoneyPlan.plan.value.incomePaise)
@@ -68,6 +72,14 @@ object BudgetAlerts {
                 marks.edit().putBoolean(key, true).apply()
 
                 val name = if (b.category == "Total") "this month" else b.category.replace("$SUB_BUDGET", " \u00b7 ")
+                if (!NoticeStore.enabled(NoticeType.BUDGET)) continue
+                NoticeStore.add(
+                    Notice(
+                        "budget:$key", System.currentTimeMillis(), NoticeType.BUDGET,
+                        if (stage == "over") "Over budget on $name" else "80% of your $name budget",
+                        Notice.amount(used) + " of " + Notice.amount(b.limitPaise)
+                    )
+                )
                 notify(
                     ctx, id = key.hashCode(),
                     title = if (stage == "over") "Over budget on $name" else "80% of your $name budget",

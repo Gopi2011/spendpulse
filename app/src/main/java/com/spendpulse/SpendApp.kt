@@ -13,6 +13,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.spendpulse.data.AppDatabase
+import com.spendpulse.data.Notice
+import com.spendpulse.data.NoticeStore
+import com.spendpulse.data.NoticeType
 import com.spendpulse.data.Txn
 import com.spendpulse.data.TxnRepository
 import com.spendpulse.ui.MainActivity
@@ -71,6 +74,7 @@ class SpendApp : Application() {
         try { com.spendpulse.data.OwnAccounts.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.DeletedTxns.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.ReviewInbox.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.NoticeStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.CategoryStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.MoneyPlan.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.MonthCycle.load(this) } catch (_: Throwable) {}
@@ -104,6 +108,23 @@ class SpendApp : Application() {
     /** Heads-up for every new payment. Amounts are hidden on the lock screen. */
     private fun notifyNew(t: Txn) {
         try {
+            // Listed in the app first, so it is there even when phone notifications are refused.
+            val type = when {
+                !t.isDebit -> NoticeType.RECEIVED
+                t.category == "Other" && !t.excluded -> NoticeType.CATEGORY
+                else -> NoticeType.PAID
+            }
+            val shown = NoticeStore.enabled(type)
+            NoticeStore.add(
+                Notice(
+                    "txn:${t.id}", System.currentTimeMillis(), type,
+                    (if (t.isDebit) "Spent " else "Received ") + Notice.amount(t.amountPaise) + (if (t.isDebit) " at " else " from ") + t.merchant,
+                    if (type == NoticeType.CATEGORY) "Tap to pick a category" else t.category, t.id
+                )
+            )
+            // Budgets have their own switch, so they are checked whatever this one says.
+            checkBudgets()
+            if (!shown) return
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
@@ -119,7 +140,6 @@ class SpendApp : Application() {
                 .setContentIntent(open).setAutoCancel(true).build()
             NotificationManagerCompat.from(this).notify(t.id.toInt(), n)
             salaryNudge(t)
-            checkBudgets()
         } catch (_: Throwable) {
         }
     }

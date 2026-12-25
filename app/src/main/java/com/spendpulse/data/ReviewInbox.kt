@@ -49,6 +49,12 @@ object ReviewInbox {
         val id = (_items.value.maxOfOrNull { it.id } ?: 0L) + 1
         val item = ReviewItem(id, at, p.amountPaise, p.isDebit, p.merchant, p.account, p.utr, p.bank, source, reason)
         save((listOf(item) + _items.value.filter { at - it.at < KEEP_MS }).take(MAX))
+        NoticeStore.add(
+            Notice(
+                "review:$at:${item.paise}", at, NoticeType.REVIEW, "1 message to check",
+                Notice.amount(item.paise) + " \u00b7 " + item.merchant
+            )
+        )
     }
 
     @Synchronized

@@ -1,5 +1,6 @@
 package com.spendpulse.ui
 
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
@@ -301,7 +302,7 @@ fun PocketTile(
 
 /** App mark and name, with one round button on the right. */
 @Composable
-fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onIcon: () -> Unit) {
+fun BrandBar(onNotices: () -> Unit, onSettings: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()
             .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -310,6 +311,19 @@ fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onI
         AppLogo(Modifier.size(36.dp))
         Text("SpendPulse", Modifier.padding(start = 10.dp).weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground)
+        val notices by com.spendpulse.data.NoticeStore.items.collectAsState()
+        val unread = notices.count { !it.read }
+        Box(Modifier.padding(end = 14.dp).size(40.dp)) {
+            Box(
+                Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onNotices),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Notifications, "Notifications", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+            if (unread > 0) Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp).defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.error).padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) { Text(if (unread > 9) "9+" else "$unread", fontSize = 10.sp, color = MaterialTheme.colorScheme.onError) }
+        }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val version = ProfilePhoto.version
         val photo = remember(version) { ProfilePhoto.file(ctx) }
@@ -318,7 +332,7 @@ fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onI
             .animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing)), label = "wave")
         val waveColor = MaterialTheme.colorScheme.secondary
         Box(
-            Modifier.padding(end = 8.dp).size(40.dp).drawBehind {
+            Modifier.size(40.dp).drawBehind {
                 val t = wave?.value ?: return@drawBehind
                 for (p in listOf(t, (t + .5f) % 1f)) drawCircle(
                     waveColor.copy(alpha = 1f - p), size.minDimension / 2 * (1f + .35f * p), style = Stroke(2.dp.toPx())
@@ -333,10 +347,6 @@ fun BrandBar(icon: ImageVector, description: String, onSettings: () -> Unit, onI
                 )
             } else Icon(Icons.Filled.Person, "Profile", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onIcon),
-            contentAlignment = Alignment.Center
-        ) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
     }
 }
 

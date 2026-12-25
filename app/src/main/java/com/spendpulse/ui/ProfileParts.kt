@@ -186,7 +186,7 @@ internal fun QuickChoices() {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ProfileTile(
-                Pastel.LILAC, Art.LOCK, "Hide on open", "Amounts start hidden",
+                Pastel.LILAC, Art.LOCK, "Hide on open", "Hide all amounts",
                 3, Modifier.weight(1f), { hide = !hide; AmountMask.hideOnOpen = hide }
             ) { Switch(hide, { hide = it; AmountMask.hideOnOpen = it }) }
             ProfileTile(

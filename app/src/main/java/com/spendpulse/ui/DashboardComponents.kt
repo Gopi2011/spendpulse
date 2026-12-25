@@ -46,7 +46,7 @@ fun indianGroup(whole: Long): String {
 }
 
 /**
- * One switch, read by every amount in the app. When the eye in the top bar is off, every
+ * One switch, read by every amount in the app. When "Hide on open" in Profile is on, every
  * rupee value shows as dots instead, for opening the app in public. It survives restarts.
  */
 object AmountMask {
@@ -55,21 +55,16 @@ object AmountMask {
     private var prefs: android.content.SharedPreferences? = null
     fun load(ctx: android.content.Context) {
         if (prefs != null) return
-        val p = ctx.applicationContext.getSharedPreferences("amount_mask", android.content.Context.MODE_PRIVATE)
-        prefs = p
-        hidden = p.getBoolean("hidden", false)
+        prefs = ctx.applicationContext.getSharedPreferences("amount_mask", android.content.Context.MODE_PRIVATE)
+        hidden = hideOnOpen
     }
-    /** Start every fresh launch with amounts hidden. */
+    /** Hides amounts now and on every launch; turning it off shows them again. */
     var hideOnOpen: Boolean
         get() = prefs?.getBoolean("hide_on_open", false) ?: false
-        set(value) { prefs?.edit()?.putBoolean("hide_on_open", value)?.apply() }
-
-    fun applyOnOpen() { if (hideOnOpen) hidden = true }
-
-    fun toggle() {
-        hidden = !hidden
-        prefs?.edit()?.putBoolean("hidden", hidden)?.apply()
-    }
+        set(value) {
+            prefs?.edit()?.putBoolean("hide_on_open", value)?.apply()
+            hidden = value
+        }
 }
 
 private const val MASK = "₹ ••••"
