@@ -8,3 +8,6 @@
 -keep class com.tom_roush.** { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn javax.naming.**
+# Sign in with Google finds its Play Services provider by name.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }

@@ -9,8 +9,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,9 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spendpulse.auth.Account
 import com.spendpulse.data.MoneyPlan
 import com.spendpulse.data.MonthCycle
 
@@ -73,20 +70,13 @@ internal fun ProfileHeader() {
     LaunchedEffect(version) { pop.snapTo(.6f); pop.animateTo(1f, spring(dampingRatio = .45f)) }
     PastelCard(Pastel.GREEN, Modifier.fillMaxWidth().enter(1)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(60.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-                    .clip(CircleShape).background(MaterialTheme.colorScheme.onSurface).clickable(onClick = choose),
-                contentAlignment = Alignment.Center
-            ) {
-                if (photo != null) key(version) {
-                    AsyncImage(photo, "Profile photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else Text(
-                    name.take(1).uppercase().ifEmpty { "\u20B9" }, fontSize = 26.sp,
-                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.surface
-                )
-            }
+            Avatar(
+                photo, name, 60.dp,
+                Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).clickable(onClick = choose)
+            )
             Column(Modifier.weight(1f)) {
                 Text(name.ifEmpty { "Add your name" }, style = MaterialTheme.typography.titleMedium)
+                Account.email(ctx)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
                 Text(
                     if (plan.incomePaise > 0) "Monthly income ${rupees(plan.incomePaise)}" else "Income is read from your bank messages",
                     style = MaterialTheme.typography.bodySmall
@@ -95,34 +85,19 @@ internal fun ProfileHeader() {
             FilledTonalButton(onClick = { editing = true }) { Text("Edit") }
         }
     }
-    if (editing) {
-        var newName by remember { mutableStateOf(name) }
-        var income by remember { mutableStateOf(if (plan.incomePaise > 0) (plan.incomePaise / 100).toString() else "") }
-        ProfileSheet("Edit profile", "Stays on this phone", { editing = false }) {
-            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = choose) { Text(if (photo == null) "Add photo" else "Change photo") }
-                if (photo != null) TextButton(onClick = { photoFile(ctx).delete(); ProfilePhoto.version++ }) { Text("Remove photo") }
-            }
-            OutlinedTextField(
-                newName, { newName = it.take(30) }, Modifier.fillMaxWidth(),
-                label = { Text("Your name") }, singleLine = true
-            )
-            OutlinedTextField(
-                income, { income = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                label = { Text("Monthly income (\u20B9)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            Button(
-                onClick = {
-                    name = newName.trim()
-                    appPrefs(ctx).edit().putString("user_name", name).apply()
-                    MoneyPlan.save(plan.copy(incomePaise = (income.toLongOrNull() ?: 0L) * 100))
-                    editing = false
-                },
-                Modifier.fillMaxWidth().padding(top = 14.dp)
-            ) { Text("Save") }
-        }
-    }
+    if (editing) EditProfileSheet(
+        photo = photo,
+        startName = name,
+        startIncome = if (plan.incomePaise > 0) (plan.incomePaise / 100).toString() else "",
+        onPickPhoto = choose,
+        onRemovePhoto = { photoFile(ctx).delete(); ProfilePhoto.version++ },
+        onSave = { newName, income ->
+            name = newName.trim()
+            appPrefs(ctx).edit().putString("user_name", name).apply()
+            MoneyPlan.save(plan.copy(incomePaise = (income.toLongOrNull() ?: 0L) * 100))
+        },
+        onDone = { editing = false }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

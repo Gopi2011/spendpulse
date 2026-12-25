@@ -30,6 +30,7 @@ object SmsImporter {
                 val body = c.getString(2) ?: continue
                 val date = c.getLong(3)
                 if (!TxnParser.isBankSender(sender)) continue
+                BalanceStore.note(ctx, body, date)
                 if (EmiAlertParser.parse(body, sender)?.upcoming == true || SubAlertParser.parse(body, sender)?.upcoming == true) continue
                 val parsed = TxnParser.parse(body, sender) ?: continue
                 if (repo.ingest(parsed, Source.IMPORT, date, id)) added++
@@ -87,6 +88,7 @@ object SmsImporter {
                 val body = c.getString(2) ?: continue
                 val date = c.getLong(3)
                 if (!TxnParser.isBankSender(sender)) continue
+                BalanceStore.note(ctx, body, date)
                 if (EmiAlertParser.parse(body, sender)?.upcoming == true || SubAlertParser.parse(body, sender)?.upcoming == true) continue
                 val parsed = try { TxnParser.parse(body, sender) } catch (_: Throwable) { null } ?: continue
                 val existing = repo.bySmsId(id)

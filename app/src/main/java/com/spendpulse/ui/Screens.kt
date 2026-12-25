@@ -801,6 +801,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Text("Profile", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item { ProfileHeader() }
+        item { AccountRow() }
         item { QuickChoices() }
         item { NoticeSwitches() }
         item { SmsLimitsGroup(vm) }
@@ -1336,44 +1337,58 @@ fun CardsRow(vm: MainViewModel, onSeeTransactions: () -> Unit) {
 private fun BankCard(card: CardAccount, selected: Boolean, onClick: () -> Unit) {
     val accent = bankColor(card.bank)
     val onAccent = onBankColor(accent)
+    val soft = onAccent.copy(alpha = .75f)
+    val credit = card.instrument == com.spendpulse.data.Instrument.CREDIT_CARD
+    val balances by com.spendpulse.data.BalanceStore.all.collectAsStateWithLifecycle()
+    val saved = card.last4?.let { balances[com.spendpulse.data.BalanceStore.key(it, credit)] }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = accent,
         contentColor = onAccent,
         border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null,
-        modifier = Modifier.width(252.dp).height(158.dp).enter().pressable(onClick)
+        modifier = Modifier.width(272.dp).enter().pressable(onClick)
     ) {
         Box {
             // A tonal disc for depth, drawn in the card's own ink. The Surface clips it.
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(Modifier.matchParentSize()) {
                 drawCircle(
                     onAccent.copy(alpha = .09f),
                     radius = 86.dp.toPx(),
                     center = Offset(size.width + 20.dp.toPx(), -24.dp.toPx())
                 )
             }
-            Column(Modifier.padding(horizontal = 17.dp, vertical = 16.dp), Arrangement.SpaceBetween) {
+            Column(Modifier.padding(horizontal = 17.dp, vertical = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
                     Text(card.bank, fontWeight = FontWeight.Medium, maxLines = 1)
-                    Text(card.instrument.label, style = MaterialTheme.typography.labelMedium)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    EmvChip(onAccent)
-                    ContactlessMark(onAccent)
+                    Text(card.instrument.label, style = MaterialTheme.typography.labelMedium, color = soft)
                 }
                 Text(
-                    card.last4?.let { "•••• •••• •••• $it" } ?: "No card number in the alert",
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp
+                    card.last4?.let { "•••• $it" } ?: "No card number in the alert",
+                    style = MaterialTheme.typography.labelMedium, color = soft, letterSpacing = 1.2.sp
                 )
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
-                    Column {
-                        Text("Spent this month", style = MaterialTheme.typography.labelMedium)
-                        Text(rupees(card.spentPaise), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (credit) "Available limit" else "Current balance",
+                    style = MaterialTheme.typography.labelMedium, color = soft
+                )
+                Text(
+                    saved?.let { rupees(it.paise) } ?: "Not in your SMS yet",
+                    fontSize = if (saved != null) 26.sp else 17.sp, fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    saved?.let { "Updated " + balanceTime(it.at) } ?: "Shows when a bank SMS includes it",
+                    style = MaterialTheme.typography.labelSmall, color = soft
+                )
+                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = onAccent.copy(alpha = .25f))
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(
+                        "Spent this month " + rupees(card.spentPaise),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold
+                    )
                     Text(
                         if (card.count == 1) "1 payment" else "${card.count} payments",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium, color = soft
                     )
                 }
             }
@@ -1381,35 +1396,15 @@ private fun BankCard(card: CardAccount, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** The gold square every card carries. Generic card furniture, not any bank's artwork. */
-@Composable
-private fun EmvChip(@Suppress("UNUSED_PARAMETER") tint: Color) {
-    Box(Modifier.size(34.dp, 26.dp).background(ChipGold, RoundedCornerShape(5.dp))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val ink = ChipGoldInk
-            val w = 1.4.dp.toPx()
-            drawLine(ink, Offset(size.width * .37f, 0f), Offset(size.width * .37f, size.height), w)
-            drawLine(ink, Offset(size.width * .63f, 0f), Offset(size.width * .63f, size.height), w)
-            drawLine(ink, Offset(0f, size.height * .33f), Offset(size.width, size.height * .33f), w)
-            drawLine(ink, Offset(0f, size.height * .67f), Offset(size.width, size.height * .67f), w)
-        }
+private fun balanceTime(at: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val then = java.time.Instant.ofEpochMilli(at).atZone(zone)
+    val day = when (then.toLocalDate()) {
+        java.time.LocalDate.now() -> "today"
+        java.time.LocalDate.now().minusDays(1) -> "yesterday"
+        else -> then.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
     }
-}
-
-/** The contactless arcs. */
-@Composable
-private fun ContactlessMark(tint: Color) {
-    Canvas(Modifier.size(17.dp, 22.dp)) {
-        val stroke = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        listOf(.30f, .46f, .62f).forEach { f ->
-            val r = size.height * f
-            drawArc(
-                color = tint.copy(alpha = .6f), startAngle = -50f, sweepAngle = 100f, useCenter = false,
-                topLeft = Offset(-r * .5f, size.height / 2 - r),
-                size = Size(r * 2, r * 2), style = stroke
-            )
-        }
-    }
+    return day + ", " + then.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
 }
 
 /**

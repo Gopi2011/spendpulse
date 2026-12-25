@@ -11,7 +11,7 @@ object Backup {
     /** The settings files that are part of the user's data. The PIN is not one of them. */
     private val files = listOf(
         "categories", "own_accounts", "emi_plans", "money_plan", "not_duplicates", "dues",
-        "deleted_txns", "review_inbox", "month_cycle", "notices", "amount_mask"
+        "deleted_txns", "review_inbox", "month_cycle", "notices", "amount_mask", "balances"
     )
 
     /** "app" also holds this phone's one-off flags, so only the user's own choices are taken from it. */

@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +45,10 @@ class MainActivity : FragmentActivity() {
     private lateinit var lock: AppLock
     private var locked by mutableStateOf(false)
     private var onboarded by mutableStateOf(true)
+    private var askSignIn by mutableStateOf(false)
+    /** What to do once the unlock animation has covered the screen. Null when none is running. */
+    private var reveal by mutableStateOf<(() -> Unit)?>(null)
+    private var revealing by mutableStateOf(false)
     private var stoppedAt = 0L
     private var importing = false
 
@@ -73,6 +78,7 @@ class MainActivity : FragmentActivity() {
         lock = AppLock(applicationContext)
         onboarded = lock.onboarded
         locked = lock.hasPin
+        askSignIn = com.spendpulse.auth.Account.shouldAsk(applicationContext)
 
         setContent {
             SpendTheme {
@@ -91,24 +97,53 @@ class MainActivity : FragmentActivity() {
                         }
                         importOldMessagesOnce()
                     }
-                    AnimatedContent(
-                        targetState = when { !onboarded -> 0; locked -> 1; else -> 2 },
-                        transitionSpec = {
-                            (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = .92f)).togetherWith(fadeOut(tween(180)))
-                        },
-                        label = "gate"
-                    ) { gate ->
-                        when (gate) {
-                            0 -> PinSetupScreen(lock, this@MainActivity, allowSkip = true) { onboarded = true; locked = false }
-                            1 -> LockScreen(lock, this@MainActivity) { locked = false }
-                            else -> AppRoot(viewModel(), lock, this@MainActivity) { locked = true }
+                    Box(Modifier.fillMaxSize()) {
+                        AnimatedContent(
+                            targetState = when { askSignIn -> 3; !onboarded -> 0; locked -> 1; else -> 2 },
+                            transitionSpec = {
+                                (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = .92f)).togetherWith(fadeOut(tween(180)))
+                            },
+                            label = "gate"
+                        ) { gate ->
+                            when (gate) {
+                                3 -> SignInScreen(
+                                    this@MainActivity,
+                                    // Straight into Home only when no PIN screen comes next.
+                                    onSignedIn = { if (onboarded && !locked) open { askSignIn = false } else askSignIn = false },
+                                    onSkip = { askSignIn = false }
+                                )
+                                0 -> PinSetupScreen(lock, this@MainActivity, allowSkip = true) { open { onboarded = true; locked = false } }
+                                1 -> LockScreen(lock, this@MainActivity) { open { locked = false } }
+                                else -> AppRoot(viewModel(), lock, this@MainActivity) { locked = true }
+                            }
                         }
+                        if (revealing) UnlockReveal(
+                            onCovered = { reveal?.invoke(); reveal = null },
+                            onFinished = { revealing = false }
+                        )
                     }
                 }
             }
         }
         handleQuickAdd(intent)
         handleDues(intent)
+    }
+
+    /** Runs the unlock animation, and [enter] once it has covered the screen. */
+    private fun open(enter: () -> Unit) {
+        if (revealing) return
+        reveal = enter
+        revealing = true
+    }
+
+    /** Sign-out, or "Sign in" from Profile: back to the sign-in screen. */
+    fun showSignIn() { askSignIn = true }
+
+    fun signOut() {
+        lifecycleScope.launch {
+            com.spendpulse.auth.Account.signOut(this@MainActivity)
+            showSignIn()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -184,6 +219,7 @@ class MainActivity : FragmentActivity() {
     /** First run: read the last 90 days of bank SMS so totals are correct from day one. */
     private fun importOldMessagesOnce() {
         try {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { com.spendpulse.data.BalanceStore.scanOnce(applicationContext) }
             lifecycleScope.launch {
                 try { com.spendpulse.data.EmiFetcher.scan(applicationContext) } catch (_: Exception) {}
             }

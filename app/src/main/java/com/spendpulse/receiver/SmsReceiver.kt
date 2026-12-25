@@ -24,6 +24,7 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = msgs.firstOrNull()?.originatingAddress
         if (!TxnParser.isBankSender(sender)) return          // ignore personal chats
         val body = msgs.joinToString("") { it.messageBody ?: "" }
+        com.spendpulse.data.BalanceStore.note(context, body, System.currentTimeMillis())
         val emi = EmiAlertParser.parse(body, sender)
         if (emi != null) {
             DueStore.load(context)
