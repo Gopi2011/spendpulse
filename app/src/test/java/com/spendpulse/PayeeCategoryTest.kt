@@ -125,3 +125,23 @@ class PayeeCategoryTest {
         assertEquals("Lunch", rows[1].subCategory)
     }
 }
+
+class TopPayeeTest {
+    private fun t(name: String, paise: Long) = com.spendpulse.data.Txn(
+        amountPaise = paise, isDebit = true, merchant = name, timestamp = 0, category = "Other",
+        source = com.spendpulse.data.Source.SMS
+    )
+
+    @org.junit.Test fun spellingsAndUnknownsShareOneEntry() {
+        val top = com.spendpulse.data.Payee.top(
+            listOf(t("RAVI KUMAR", 100), t("Mr RAVI KUMAR", 200), t("Unknown", 10), t("Unknown", 20), t("DMart", 250)), emptyMap()
+        )
+        org.junit.Assert.assertEquals(listOf("RAVI KUMAR", "DMart", "Unknown"), top.map { it.first })
+        org.junit.Assert.assertEquals(2, top[0].second.size)
+    }
+
+    @org.junit.Test fun usesTheNameTheUserGave() {
+        val top = com.spendpulse.data.Payee.top(listOf(t("RAVI KUMAR", 100)), mapOf("ravi kumar" to "Appa"))
+        org.junit.Assert.assertEquals("Appa", top[0].first)
+    }
+}

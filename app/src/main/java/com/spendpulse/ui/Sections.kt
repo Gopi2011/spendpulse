@@ -2,6 +2,11 @@ package com.spendpulse.ui
 
 import com.spendpulse.parser.TxnParser
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -155,35 +160,81 @@ fun RecentCard(items: List<Txn>, subs: List<String>, onOpen: (Long) -> Unit, onS
     }
 }
 
-/** Where most money went: the top three on a podium that rises, the rest listed under it. */
+/**
+ * Where most money went: the top five circle a centre that names one of them at a time.
+ * Tapping a merchant, in the ring or the list, keeps it in the centre.
+ */
 @Composable
-fun TopMerchants(items: List<Pair<String, Long>>) {
-    if (items.isEmpty()) return
-    PastelCard(Pastel.PEACH, Modifier.fillMaxWidth().enter()) {
-        Text("Top merchants", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-            listOf(1, 0, 2).filter { it < items.size }.forEach { rank ->
-                val (name, value) = items[rank]
-                val up = grow(300 + rank * 180)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    Text(rupees(value), style = MaterialTheme.typography.titleSmall)
-                    Box(
-                        Modifier.padding(top = 4.dp).fillMaxWidth().height(listOf(112, 82, 60)[rank].dp)
-                            .graphicsLayer { scaleY = up; transformOrigin = TransformOrigin(.5f, 1f) }
-                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                            .background(DonutColors[rank % DonutColors.size]),
-                        contentAlignment = Alignment.Center
-                    ) { Text("${rank + 1}", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+fun TopMerchants(txns: List<Txn>) {
+    val names = LocalPayeeNames.current
+    val groups = remember(txns, names) { com.spendpulse.data.Payee.top(txns, names) }
+    if (groups.isEmpty()) return
+    val items = groups.map { (name, list) -> name to list.sumOf { it.amountPaise } }
+    val spent = groups.map { it.second }
+    var selected by remember(items) { mutableIntStateOf(0) }
+    var picked by remember(items) { mutableStateOf(false) }
+    // One round, then it rests on the biggest so the figures can be read.
+    LaunchedEffect(items, picked) {
+        if (picked || items.size < 2) return@LaunchedEffect
+        for (i in 1..items.size) {
+            kotlinx.coroutines.delay(2_000)
+            selected = i % items.size
+        }
+    }
+    val choose = { i: Int -> selected = i; picked = true }
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { turn.animateTo(360f, tween(items.size * 2_000, easing = LinearEasing)) }
+    val up = grow(1f, 900)
+    val tones = listOf(Pastel.LILAC, Pastel.YELLOW, Pastel.PEACH, Pastel.PINK, Pastel.BLUE)
+    val ring = Pastel.GREEN.color
+
+    Column(Modifier.fillMaxWidth().enter()) {
+        Text("Top merchants", style = MaterialTheme.typography.titleMedium)
+        Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(300.dp).graphicsLayer { scaleX = up; scaleY = up }.background(ring.copy(alpha = .18f), CircleShape))
+            Box(Modifier.size(216.dp).graphicsLayer { scaleX = up; scaleY = up }.background(ring.copy(alpha = .34f), CircleShape))
+            val (name, value) = items[selected.coerceIn(0, items.lastIndex)]
+            val count = spent.getOrNull(selected)?.size ?: 0
+            Column(
+                Modifier.size(156.dp).graphicsLayer { scaleX = up; scaleY = up }.background(ring, CircleShape).padding(12.dp),
+                Arrangement.Center, Alignment.CenterHorizontally
+            ) {
+                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(rupees(value), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(if (count == 1) "1 payment" else "$count payments", style = MaterialTheme.typography.labelSmall)
+            }
+            items.forEachIndexed { i, (merchant, _) ->
+                val on = i == selected
+                val size by animateDpAsState(if (on) 70.dp else 54.dp, spring(dampingRatio = .5f), label = "size")
+                Box(
+                    Modifier
+                        // Placed in the layout step, so the turning does not redraw the whole card.
+                        .offset {
+                            val a = Math.toRadians((turn.value + i * 360f / items.size - 90f).toDouble())
+                            val r = 129.dp.toPx() * up
+                            IntOffset((r * kotlin.math.cos(a)).roundToInt(), (r * kotlin.math.sin(a)).roundToInt())
+                        }
+                        .size(size).graphicsLayer { scaleX = up; scaleY = up }.clip(CircleShape).background(tones[i % tones.size].color)
+                        .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                        .clickable(onClickLabel = merchant) { choose(i) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    ArtView(artFor(spent.getOrNull(i)?.firstOrNull()?.category.orEmpty()), Modifier.size(size * .62f), float = false)
                 }
             }
         }
-        items.drop(3).forEachIndexed { i, (name, value) ->
-            SoftRow(Modifier.padding(top = 8.dp).enter(i + 1)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text("${i + 4}. $name", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(rupees(value), fontWeight = FontWeight.SemiBold)
-                }
+        items.forEachIndexed { i, (name, value) ->
+            val on = i == selected
+            val back by animateColorAsState(if (on) tones[i % tones.size].color else Color.Transparent, label = "row")
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(back)
+                    .clickable { choose(i) }.padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    "${i + 1}. $name", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
+                )
+                Text(rupees(value), fontWeight = FontWeight.SemiBold)
             }
         }
     }

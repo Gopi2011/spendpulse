@@ -1,5 +1,8 @@
 package com.spendpulse.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -65,16 +68,29 @@ internal fun NoticesScreen(onOpen: (Notice) -> Unit) {
     }
 }
 
-/** One switch per kind, on Profile. */
+/** One row on Profile that opens to a switch per kind. */
 @Composable
 internal fun NoticeSwitches() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var changes by remember { mutableIntStateOf(0) }
+    val onCount = remember(changes) { NoticeType.entries.count(NoticeStore::enabled) }
     PastelCard(Pastel.BLUE, Modifier.fillMaxWidth()) {
-        Text("Notifications", style = MaterialTheme.typography.titleMedium)
-        NoticeType.entries.forEach { type ->
-            var on by remember { mutableStateOf(NoticeStore.enabled(type)) }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(type.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(on, { on = it; NoticeStore.setEnabled(type, it) })
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Notifications", style = MaterialTheme.typography.titleMedium)
+                Text("$onCount of ${NoticeType.entries.size} on", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(if (open) "Hide" else "Change", style = MaterialTheme.typography.labelLarge)
+        }
+        AnimatedVisibility(open) {
+            Column {
+                NoticeType.entries.forEach { type ->
+                    var on by remember { mutableStateOf(NoticeStore.enabled(type)) }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(type.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(on, { on = it; NoticeStore.setEnabled(type, it); changes++ })
+                    }
+                }
             }
         }
     }

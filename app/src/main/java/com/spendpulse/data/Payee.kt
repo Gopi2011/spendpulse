@@ -31,6 +31,21 @@ object Payee {
         return ids(merchantA, vpaA).any { it in ids(merchantB, vpaB) }
     }
 
+    /** The [count] payees most money went to, each with its payments, however it was spelled. */
+    fun top(txns: List<Txn>, names: Map<String, String>, count: Int = 5): List<Pair<String, List<Txn>>> {
+        val groups = mutableListOf<MutableList<Txn>>()
+        for (t in txns.filter { it.isDebit && !it.excluded }) {
+            val group = groups.firstOrNull { g ->
+                g.any { it.merchant.equals(t.merchant, ignoreCase = true) || same(it.merchant, it.vpa, t.merchant, t.vpa) } ||
+                    label(t, names)?.let { n -> g.any { label(it, names) == n } } == true
+            }
+            if (group != null) group.add(t) else groups.add(mutableListOf(t))
+        }
+        return groups.sortedByDescending { g -> g.sumOf { it.amountPaise } }.take(count).map { g ->
+            (g.firstNotNullOfOrNull { label(it, names) } ?: clean(g.first().merchant)) to g
+        }
+    }
+
     /** The name the user gave this payee, under whichever spelling it was saved. */
     fun label(t: Txn, names: Map<String, String>): String? {
         names[t.vpa ?: t.merchant.lowercase()]?.let { return it }

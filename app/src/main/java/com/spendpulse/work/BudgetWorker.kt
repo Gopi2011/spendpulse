@@ -1,5 +1,8 @@
 package com.spendpulse.work
 
+import android.app.PendingIntent
+import android.content.Intent
+import com.spendpulse.ui.MainActivity
 import com.spendpulse.R
 import android.Manifest
 import android.app.NotificationChannel
@@ -112,6 +115,9 @@ object BudgetAlerts {
                 .setContentText(body)
                 // A bar shows how much of the budget is gone without reading the figures.
                 .setProgress(100, percent, false)
+                .setContentIntent(
+                    PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                )
                 .setAutoCancel(true)
                 .build()
         )

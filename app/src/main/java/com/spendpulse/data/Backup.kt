@@ -11,8 +11,12 @@ object Backup {
     /** The settings files that are part of the user's data. The PIN is not one of them. */
     private val files = listOf(
         "categories", "own_accounts", "emi_plans", "money_plan", "not_duplicates", "dues",
-        "deleted_txns", "review_inbox"
+        "deleted_txns", "review_inbox", "month_cycle", "notices", "amount_mask"
     )
+
+    /** "app" also holds this phone's one-off flags, so only the user's own choices are taken from it. */
+    private const val APP = "app"
+    private val appKeys = listOf("user_name", "theme_mode", "default_upi")
 
     suspend fun save(ctx: Context, uri: Uri, password: String): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -22,7 +26,8 @@ object Backup {
                 files.associateWith { name ->
                     val values = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all
                     values.mapNotNull { (k, v) -> v?.let { k to (it as Any) } }.toMap()
-                }
+                } + (APP to ctx.getSharedPreferences(APP, Context.MODE_PRIVATE).all
+                    .mapNotNull { (k, v) -> if (k in appKeys && v != null) k to (v as Any) else null }.toMap())
             )
             val bytes = BackupCodec.seal(BackupJson.encode(snapshot).toByteArray(), password)
             ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); true } ?: false
@@ -53,7 +58,11 @@ object Backup {
                 dao.clearTxns(); dao.clearRules(); dao.clearBudgets(); dao.clearPeople()
                 dao.addTxns(s.txns); dao.addRules(s.rules); dao.addBudgets(s.budgets); dao.addPeople(s.people)
             }
-            files.forEach { name ->
+            val app = ctx.getSharedPreferences(APP, Context.MODE_PRIVATE).edit()
+            s.prefs[APP].orEmpty().forEach { (key, v) -> if (key in appKeys) app.putString(key, v.toString()) }
+            app.commit()
+            // A backup from an older version lacks the newer files: leave those as they are.
+            files.filter { it in s.prefs }.forEach { name ->
                 val edit = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
                 s.prefs[name].orEmpty().forEach { (key, v) ->
                     when (v) {

@@ -1,5 +1,6 @@
 package com.spendpulse.ui
 
+import androidx.compose.material3.FilterChip
 import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.content.Intent
@@ -227,24 +228,40 @@ fun HomeScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTa
 /** Everything about where the money went, kept off Home so that stays simple. */
 @Composable
 fun InsightsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, onTab: (Int) -> Unit) {
+    var section by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Text("Spending", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item { Box(Modifier.enter(0)) { MonthSwitcher(d.label, d.canGoNext, vm::prevMonth, vm::nextMonth) } }
-        item { Box(Modifier.enter(1)) { DailyRhythm(d) { t -> vm.selected.value = t.id } } }
         item {
-            val plan by com.spendpulse.data.MoneyPlan.plan.collectAsState()
-            StatsRow(d, budgets["Total"], planSummary(d, plan)?.leftToSpend)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Overview", "People & cards", "Bills").forEachIndexed { i, label ->
+                    FilterChip(selected = section == i, onClick = { section = i }, label = { Text(label) }, shape = CircleShape)
+                }
+            }
         }
-        item { CardsRow(vm) { onTab(2) } }
-        item { MoneyFlow(d) }
-        item {
-            val people by vm.people.collectAsStateWithLifecycle()
-            PeopleOrbit(people) { p -> vm.showPerson(p); onTab(2) }
+        if (section == 0) {
+            item { Box(Modifier.enter(1)) { DailyRhythm(d) { t -> vm.selected.value = t.id } } }
+            item {
+                val plan by com.spendpulse.data.MoneyPlan.plan.collectAsState()
+                StatsRow(d, budgets["Total"], planSummary(d, plan)?.leftToSpend)
+            }
+            item { MoneyFlow(d) }
+            item { TopMerchants(d.txns) }
         }
-        item { RecurringCard(vm) { onTab(2) } }
-        item { BankChargesCard(vm) { onTab(2) } }
-        item { EmisCard(vm, d) }
-        item { TopMerchants(d.topMerchants) }
+        if (section == 1) {
+            item { CardsRow(vm) { onTab(2) } }
+            item {
+                val people by vm.people.collectAsStateWithLifecycle()
+                val cards by vm.cards.collectAsStateWithLifecycle()
+                PeopleOrbit(people) { p -> vm.showPerson(p); onTab(2) }
+                if (people.isEmpty() && cards.isEmpty()) Text("No cards or payments to people this month.")
+            }
+        }
+        if (section == 2) {
+            item { RecurringCard(vm) { onTab(2) } }
+            item { BankChargesCard(vm) { onTab(2) } }
+            item { EmisCard(vm, d) }
+        }
         item { Spacer(Modifier.height(72.dp)) }
     }
 }
@@ -661,11 +678,13 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
         item { ActivitySummary(visible, filter) }
         item {
             val card by vm.cardKey.collectAsStateWithLifecycle()
+            val accounts by vm.cards.collectAsStateWithLifecycle()
             card?.let {
                 val parts = it.split("|")
+                val bank = accounts.firstOrNull { c -> c.key == it }?.bank?.takeIf { b -> b != "Other" } ?: "Account"
                 AssistChip(
                     onClick = { vm.clearCard() },
-                    label = { Text(parts[0] + (parts.getOrNull(1)?.takeIf { d4 -> d4 != "-" }?.let { d4 -> "  ••$d4" } ?: "") + "   ✕") },
+                    label = { Text(bank + (parts.getOrNull(1)?.takeIf { d4 -> d4 != "-" }?.let { d4 -> "  ••$d4" } ?: "") + "   ✕") },
                     shape = CircleShape
                 )
             }

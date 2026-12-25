@@ -111,7 +111,8 @@ class SpendApp : Application() {
             // Listed in the app first, so it is there even when phone notifications are refused.
             val type = when {
                 !t.isDebit -> NoticeType.RECEIVED
-                t.category == "Other" && !t.excluded -> NoticeType.CATEGORY
+                // With that switch off it is still a payment made, and listed as one.
+                t.category == "Other" && !t.excluded && NoticeStore.enabled(NoticeType.CATEGORY) -> NoticeType.CATEGORY
                 else -> NoticeType.PAID
             }
             val shown = NoticeStore.enabled(type)
