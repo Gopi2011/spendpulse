@@ -84,6 +84,8 @@ object EmiFetcher {
         }
         // Already added by hand: do not list the same EMI twice.
         if (data.dues.any { it.kind == DueKind.EMI && it.paise == alert.paise }) return
+        // Nor when it is a purchase already split into this very instalment.
+        if (EmiPlan.all.value.any { it.monthlyPaise == alert.paise }) return
         val month = maxOf(DueMath.monthIndex(date), DueMath.monthIndex(today))
         DueStore.put(
             Due(

@@ -17,7 +17,8 @@ data class Emi(
     val startMonth: Int,        // 0-based
     val originalId: Long,       // the one-off charge this came from, so cancelling can restore it
     val matchKey: String?,      // payee handle/name, to spot the bank's monthly auto-debit
-    val createdAt: Long
+    val createdAt: Long,
+    val parts: List<EmiPart> = emptyList()   // month by month, for an EMI with interest or charges
 )
 
 /**
@@ -52,6 +53,7 @@ object EmiPlan {
             .put("months", it.months).put("category", it.category)
             .put("sy", it.startYear).put("sm", it.startMonth)
             .put("oid", it.originalId).put("mk", it.matchKey ?: "").put("at", it.createdAt)
+            .put("parts", JSONArray(it.parts.map { p -> JSONArray(listOf(p.principal, p.interest, p.extra)) }))
     }).toString()
 
     private fun decode(s: String?): List<Emi> {
@@ -62,7 +64,10 @@ object EmiPlan {
             Emi(
                 o.getString("id"), o.getString("label"), o.getLong("monthly"), o.getInt("months"),
                 o.getString("category").replace("Commute", "Travel"), o.getInt("sy"), o.getInt("sm"), o.optLong("oid", 0),
-                o.optString("mk").takeIf { it.isNotEmpty() }, o.optLong("at")
+                o.optString("mk").takeIf { it.isNotEmpty() }, o.optLong("at"),
+                o.optJSONArray("parts")?.let { a ->
+                    (0 until a.length()).map { k -> a.getJSONArray(k).let { p -> EmiPart(p.getLong(0), p.getLong(1), p.getLong(2)) } }
+                }.orEmpty()
             )
         }
     }

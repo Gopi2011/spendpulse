@@ -13,8 +13,8 @@ and the lock screen fingerprint breathes. All of it is skipped when the system a
 - Capture: SMS receiver (bank sender IDs only, OTPs skipped) + notification listener (GPay, PhonePe, Paytm, CRED)
 - Parsing + dedup (UTR first, then amount/direction/time window across different sources)
 - Security: 4-digit PIN (PBKDF2 hash; PINs made earlier as 6 digits keep working), fingerprint/face unlock (BiometricPrompt), auto-lock after 30 s in background,
-  5-attempt lockout, screenshots/recents hidden (FLAG_SECURE)
-- Screens: Home dashboard, Activity (search + filters), Budgets, Settings; light and dark themes
+  5-attempt lockout, screenshots/recents hidden (FLAG_SECURE) unless allowed in Settings
+- Screens: Home dashboard, Activity, Budgets, Settings; light and dark themes
 - Budgets per category and overall, with an over-budget banner on Home
 - Saved category rules ("Always categorize X as Y")
 - CSV export via the share sheet, manual cash entry, exclude transfers
@@ -30,7 +30,6 @@ and the lock screen fingerprint breathes. All of it is skipped when the system a
 - Tap any transaction for a detail sheet: recategorize, add a note, split the bill 2–5 ways, or leave it out
 - Subscription finder: a merchant charging a similar amount in 3+ months is flagged, with the monthly total
 - Safe-to-spend-a-day and no-spend-day counts on Home
-- Search across all months, not just the one on screen
 
 ## Accounts and cards
 Each SMS carries its bank in the sender ID (VM-HDFCBK) and says whether it was an account,

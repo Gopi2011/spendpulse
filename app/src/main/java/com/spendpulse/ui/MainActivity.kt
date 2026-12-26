@@ -8,7 +8,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -64,9 +63,9 @@ class MainActivity : FragmentActivity() {
         // Built from plain Android views on purpose: it still works if Compose is what broke.
         CrashLog.read(this)?.let { report -> showCrashReport(report); return }
 
-        // Hides app content in recents and blocks screenshots. Remove this line if you want screenshots.
+        // Hides app content in recents and blocks screenshots, unless Settings allows them.
         try {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+            ScreenCapture.apply(this)
         } catch (_: Throwable) {
         }
 

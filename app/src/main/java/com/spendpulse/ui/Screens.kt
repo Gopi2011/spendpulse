@@ -127,6 +127,8 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     var shownTab by rememberSaveable { mutableIntStateOf(tab) }
     LaunchedEffect(tab) {
         if (tab == shownTab) return@LaunchedEffect
+        // A name Activity was opened for is not kept for the next visit.
+        if (shownTab == 2) vm.clearSearch()
         // Home is the start, so arriving there forgets the trail.
         visited = if (tab == 0) emptyList() else (visited - tab - shownTab) + shownTab
         shownTab = tab
@@ -135,6 +137,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
     BackHandler {
         val previous = visited.lastOrNull() ?: if (tab != 0) 0 else null
         if (previous != null) {
+            if (tab == 2) vm.clearSearch()
             visited = visited.dropLast(1)
             shownTab = previous
             tab = previous
@@ -156,7 +159,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
         topBar = {
             BrandBar(onNotices = { tab = 7 }, onSettings = { tab = 4 })
         },
-        bottomBar = { FloatingBar(tabs, tab, showFan, { tab = it }) { showFan = true } }
+        bottomBar = { FloatingBar(tabs, tab, showFan, { if (it == 2) vm.clearSearch(); tab = it }) { showFan = true } }
     ) { inner ->
         // Changing tabs has no direction: one screen simply fades into the next.
         AnimatedContent<Int>(
@@ -583,12 +586,6 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     modifier = Modifier.padding(top = 6.dp)
                 )
             }
-            Text(
-                "Notes are searchable in Activity.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
-            )
 
             SheetLabel("Split the bill")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -634,7 +631,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 }
             }
             if (t.source == com.spendpulse.data.Source.EMI) Text(
-                "Part of your ${t.merchant} EMI \u00b7 ${t.note}. Manage it from the EMIs card on Home.",
+                "Part of your ${t.merchant} EMI \u00b7 ${t.note}. " + emiMakeUp(t) + "Manage it from the EMIs card on Home.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             )
@@ -700,16 +697,12 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
                 )
             }
         }
-        item {
-            OutlinedTextField(
-                query, { vm.query.value = it }, Modifier.fillMaxWidth().enter(1), shape = CircleShape,
-                placeholder = { Text("Search name, category or note") }, singleLine = true
-            )
+        // Opened from a category or a payee: say so, and let one tap show everything again.
+        if (query.isNotBlank()) item {
+            AssistChip(onClick = { vm.clearSearch() }, label = { Text("$query   \u2715") }, shape = CircleShape)
         }
         item {
-            Box(Modifier.enter(2)) {
-                ActivityFilters(filter, everyMonth, visible.size, { vm.filter.value = it }, { vm.allTime.value = it })
-            }
+            Box(Modifier.enter(1)) { ActivityPeriod(everyMonth, visible.size) { vm.allTime.value = it } }
         }
         if (visible.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -867,6 +860,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                             modifier = Modifier.padding(top = 6.dp)
                         )
                     }
+                    ScreenCaptureSwitch(activity)
                     ActionRow(if (lock.hasPin) "Change PIN" else "Set a PIN", onClick = onChangePin)
                     if (lock.hasPin) ActionRow("Lock now", onClick = onLockNow)
             }

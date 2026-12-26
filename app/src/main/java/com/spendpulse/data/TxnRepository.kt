@@ -455,9 +455,9 @@ class TxnRepository(
      * and one instalment row is written for each month (this month and the next months), so every
      * month's total carries its share instead of the whole thing landing now.
      */
-    suspend fun startEmi(original: Txn, months: Int, category: String) {
-        val n = months.coerceIn(2, 60)
-        val splits = EmiMath.split(original.amountPaise, n)
+    suspend fun startEmi(original: Txn, parts: List<EmiPart>, category: String) {
+        val n = parts.size
+        if (n < 2) return
         val id = java.lang.Long.toString(System.currentTimeMillis(), 36)
         val label = original.merchant.ifBlank { "EMI" }
 
@@ -465,27 +465,37 @@ class TxnRepository(
         dao.setNote(original.id, "On EMI \u2014 split into $n months")
 
         val cal = java.util.Calendar.getInstance()
-        for (i in 0 until n) {
+        val start = java.util.Calendar.getInstance()
+        parts.forEachIndexed { i, part ->
             cal.timeInMillis = original.timestamp
-            cal.add(java.util.Calendar.MONTH, i)
+            // A bank's schedule gives its own dates; otherwise the months run on from the purchase.
+            if (part.date != null) cal.set(part.date.year, part.date.monthValue - 1, part.date.dayOfMonth)
+            else cal.add(java.util.Calendar.MONTH, i)
             cal.set(java.util.Calendar.HOUR_OF_DAY, 12)
             cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0)
-            dao.insert(
-                Txn(
-                    amountPaise = splits[i], isDebit = true, merchant = label,
-                    account = original.account, utr = "emi:$id:$i", timestamp = cal.timeInMillis,
-                    category = category, source = Source.EMI, note = "EMI ${i + 1} of $n",
-                    vpa = original.vpa, bank = original.bank, instrument = original.instrument
+            if (i == 0) start.timeInMillis = cal.timeInMillis
+            val row = Txn(
+                amountPaise = part.paise, isDebit = true, merchant = label,
+                account = original.account, utr = "emi:$id:$i", timestamp = cal.timeInMillis,
+                category = category, source = Source.EMI, note = "EMI ${i + 1} of $n",
+                vpa = original.vpa, bank = original.bank, instrument = original.instrument
+            )
+            dao.insert(row)
+            // Kept apart from the instalment, whose amount must stay the one the bank announces.
+            if (part.extra > 0) dao.insert(
+                row.copy(
+                    amountPaise = part.extra, utr = "emi:$id:x$i",
+                    note = if (i == 0) "Fee and GST, EMI 1 of $n" else "GST, EMI ${i + 1} of $n"
                 )
             )
         }
-        val start = java.util.Calendar.getInstance().apply { timeInMillis = original.timestamp }
         EmiPlan.add(
             Emi(
-                id = id, label = label, monthlyPaise = splits[0], months = n, category = category,
+                id = id, label = label, monthlyPaise = parts[0].paise, months = n, category = category,
                 startYear = start.get(java.util.Calendar.YEAR), startMonth = start.get(java.util.Calendar.MONTH),
                 originalId = original.id, matchKey = (original.vpa ?: original.merchant).lowercase(),
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                parts = if (parts.any { it.interest > 0 || it.extra > 0 }) parts else emptyList()
             )
         )
     }
@@ -507,8 +517,9 @@ class TxnRepository(
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
         val y = cal.get(java.util.Calendar.YEAR); val mo = cal.get(java.util.Calendar.MONTH)
         return EmiPlan.all.value.any { e ->
-            e.monthlyPaise == p.amountPaise &&
-                EmiMath.elapsed(e.startYear, e.startMonth, e.months, y, mo) in 1..e.months
+            val month = EmiMath.elapsed(e.startYear, e.startMonth, e.months, y, mo)
+            // With interest, the last instalment can be a few paise away from the others.
+            month in 1..e.months && (e.monthlyPaise == p.amountPaise || e.parts.getOrNull(month - 1)?.paise == p.amountPaise)
         }
     }
 

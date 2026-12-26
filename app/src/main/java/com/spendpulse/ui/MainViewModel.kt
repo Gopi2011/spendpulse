@@ -313,6 +313,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** Opens Activity showing just this person's payments. */
+    /** Opening Activity from a category or a payee narrows it to that name; this shows everything again. */
+    fun clearSearch() {
+        if (query.value.isBlank()) return
+        query.value = ""; filter.value = TxnFilter.ALL; allTime.value = false
+    }
+
     fun showPerson(p: PersonSpend) { query.value = p.name; filter.value = TxnFilter.SPENT }
 
     fun prevMonth() { offset.value -= 1 }
@@ -332,7 +338,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.spendpulse.data.DueStore.items(data, plans, txns, java.time.LocalDate.now())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun startEmi(t: Txn, months: Int, category: String) = viewModelScope.launch { repo.startEmi(t, months, category) }
+    fun startEmi(t: Txn, parts: List<com.spendpulse.data.EmiPart>, category: String) = viewModelScope.launch { repo.startEmi(t, parts, category) }
     fun cancelEmi(emi: com.spendpulse.data.Emi) = viewModelScope.launch { repo.cancelEmi(emi) }
     fun toggleExcluded(t: Txn) = viewModelScope.launch { repo.toggleExcluded(t) }
     fun delete(t: Txn) = viewModelScope.launch { repo.delete(t) }
@@ -417,6 +423,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
+    /** Reads the EMI schedule a bank gives as a PDF. Nothing is added; it only fills in the EMI screen. */
+    fun readEmiPdf(uri: android.net.Uri, password: String, onDone: (EmiPdfResult) -> Unit) = viewModelScope.launch {
+        val app = getApplication<android.app.Application>()
+        onDone(withContext(Dispatchers.IO) {
+            try {
+                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                PDFBoxResourceLoader.init(app)
+                val text = PDDocument.load(bytes, password).use { doc ->
+                    PDFTextStripper().apply { sortByPosition = true }.getText(doc)
+                }
+                EmiPdfResult(com.spendpulse.parser.EmiSchedulePdf.parse(text))
+            } catch (_: InvalidPasswordException) {
+                EmiPdfResult(needPassword = true)
+            } catch (_: Throwable) {
+                EmiPdfResult()
+            }
+        })
+    }
+
     fun importStatement(rows: List<com.spendpulse.parser.StatementRow>, onDone: (String) -> Unit) = viewModelScope.launch {
         val r = repo.importStatement(rows)
         onDone(
@@ -436,6 +461,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 }
+
+/** [found] is null when the file held no EMI schedule, or could not be opened. */
+data class EmiPdfResult(val found: com.spendpulse.parser.EmiSchedule? = null, val needPassword: Boolean = false)
 
 data class StatementPreview(
     val rows: List<com.spendpulse.parser.StatementRow> = emptyList(),
