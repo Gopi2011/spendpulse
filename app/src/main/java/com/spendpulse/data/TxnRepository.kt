@@ -138,7 +138,7 @@ class TxnRepository(
                     // does. Not carrying it over left that payment on a card of its own.
                     bank = existing.bank ?: p.bank,
                     vpa = existing.vpa ?: p.vpa,
-                    merchant = if (existing.merchant == "Unknown") p.merchant else existing.merchant
+                    merchant = if (Payee.isStandIn(existing.merchant) && p.merchant != "Unknown") p.merchant else existing.merchant
                 )
             )
             return false
@@ -363,7 +363,8 @@ class TxnRepository(
     /** Merchant names the old parser produced from help text. Safe to replace on a rebuild. */
     private val junkNames = setOf(
         "unknown", "block", "rs", "inr", "dispute", "debited", "credited", "us if not done by you",
-        "report", "call", "sms", "fraud", "help", "customer", "amount", "account"
+        "report", "call", "sms", "fraud", "help", "customer", "amount", "account",
+        "ist", "rrn", "ach", "inf", "nfs", "nfscash", "wdl"
     )
 
     /**
@@ -389,11 +390,42 @@ class TxnRepository(
         return changed || excluded
     }
 
+    /**
+     * Names one payment still saved as "Unknown" or as a bare UPI handle, from its own message read with today's parser.
+     * Nothing else is touched and nothing is added, so this is safe to run without being asked.
+     * A payment caught as it arrived has no inbox id: its reference finds it, or being the only
+     * unnamed one of that amount at that time.
+     */
+    suspend fun nameUnknown(p: ParsedTxn, smsId: Long, at: Long): Boolean = ingestLock.withLock {
+        if (p.merchant.trim().lowercase() in junkNames || p.merchant.contains('@')) return@withLock false
+        val t = dao.bySmsId(smsId) ?: p.utr?.let { dao.byUtr(it, p.isDebit) }
+            ?: dao.candidates(p.amountPaise, p.isDebit, at - WINDOW_MS, at + WINDOW_MS)
+                .filter { it.smsId == null && (it.utr == null || p.utr == null) && unnamed(it) }
+                .singleOrNull()
+        if (t == null || !unnamed(t)) return@withLock false
+        if (t.source == Source.MANUAL || t.source == Source.EMI) return@withLock false
+        dao.repairParsed(t.id, t.account, t.bank, t.instrument, t.vpa ?: p.vpa, t.isPerson || p.isPerson, p.merchant)
+        if (t.category == "Other" && t.subCategory == null) {
+            val category = chooseCategory(p.merchant, t.vpa ?: p.vpa)
+            if (category != "Other") {
+                dao.setCategory(t.id, category)
+                chooseSub(p.merchant, t.vpa ?: p.vpa, category)?.let { dao.setSubCategory(t.id, it) }
+            }
+        }
+        true
+    }
+
+    suspend fun hasUnnamed(): Boolean = dao.allOnce().any(::unnamed)
+
+    /** Names the user gave are kept apart from the payment, so a bare handle here is always the parser's doing. */
+    private fun unnamed(t: Txn) =
+        t.merchant.trim().lowercase() in junkNames || t.merchant.contains('@') && t.merchant.equals(t.vpa, ignoreCase = true)
+
     /** Two captures are the same payment when the handle matches, or the shop does when neither has a handle. */
     private fun samePayee(t: Txn, p: ParsedTxn): Boolean {
         if (t.vpa != null && p.vpa != null) return t.vpa.equals(p.vpa, ignoreCase = true)
         if (t.vpa == null && p.vpa == null) {
-            return t.merchant != "Unknown" && p.merchant != "Unknown" && t.merchant.equals(p.merchant, ignoreCase = true)
+            return !Payee.isStandIn(t.merchant) && !Payee.isStandIn(p.merchant) && t.merchant.equals(p.merchant, ignoreCase = true)
         }
         return false
     }
@@ -402,7 +434,7 @@ class TxnRepository(
     private fun differentPayees(t: Txn, p: ParsedTxn): Boolean {
         if (t.vpa != null && p.vpa != null) return !t.vpa.equals(p.vpa, ignoreCase = true)
         fun words(name: String): Set<String>? {
-            if (name.equals("Unknown", ignoreCase = true) || name.contains('@') || name.any { it.isDigit() }) return null
+            if (Payee.isStandIn(name) || name.contains('@') || name.any { it.isDigit() }) return null
             return name.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 3 }.toSet().ifEmpty { null }
         }
         val a = words(t.merchant) ?: return false

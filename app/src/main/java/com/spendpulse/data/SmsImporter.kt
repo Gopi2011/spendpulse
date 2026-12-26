@@ -64,6 +64,37 @@ object SmsImporter {
         prefs.edit().putBoolean("ledger_cleaned", true).apply()
     }
 
+    /**
+     * After an update, goes back to payments saved as "Unknown" and names those whose message the
+     * new version can read. Once per version; waits for a later start if SMS access is not there yet.
+     */
+    suspend fun nameUnknowns(ctx: Context, repo: TxnRepository) = withContext(Dispatchers.IO) {
+        val prefs = ctx.getSharedPreferences("app", Context.MODE_PRIVATE)
+        @Suppress("DEPRECATION")
+        val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionCode
+        if (prefs.getInt("names_checked", 0) == version) return@withContext
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            return@withContext
+        }
+        if (repo.hasUnnamed()) {
+            val cols = arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
+            val cursor = ctx.contentResolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI, cols, "${Telephony.Sms.DATE} >= ?",
+                arrayOf((System.currentTimeMillis() - 365L * 86_400_000L).toString()), "${Telephony.Sms.DATE} ASC"
+            ) ?: return@withContext
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    val sender = c.getString(1)
+                    val body = c.getString(2) ?: continue
+                    if (!TxnParser.isBankSender(sender)) continue
+                    val parsed = try { TxnParser.parse(body, sender) } catch (_: Throwable) { null } ?: continue
+                    repo.nameUnknown(parsed, c.getLong(0), c.getLong(3))
+                }
+            }
+        }
+        prefs.edit().putInt("names_checked", version).apply()
+    }
+
     data class Rebuild(val fixed: Int, val added: Int)
 
     /**

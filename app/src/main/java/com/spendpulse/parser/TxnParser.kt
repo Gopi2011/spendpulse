@@ -74,23 +74,36 @@ object TxnParser {
     fun accountOf(text: String): String? =
         (accountRx.find(text) ?: maskedRx.find(text))?.groupValues?.get(1)?.takeLast(4)
     private val utrRx = Regex("""(?:upi\s*ref(?:erence)?(?:\s*no)?|ref(?:erence)?\s*(?:no)?|utr|upi)[:\s.]*(\d{9,14})""", RegexOption.IGNORE_CASE)
-    private val vpaRx = Regex("""\b([A-Za-z0-9.\-_]{2,30}@[a-z]{2,12})\b""")
+    /** A long run of hex before the @ is an auto-pay mandate number, not a payee. */
+    private val vpaRx = Regex("""\b(?![0-9a-fx]{28,}@)([A-Za-z0-9.\-_]{2,64}@[a-z]{2,12})\b(?!\.(?:com|in|net|org|co)\b)""")
     /** A 10-digit Indian mobile number standing on its own, not part of a longer reference. */
     private val phoneRx = Regex("""(?<![0-9])([6-9][0-9]{9})(?![0-9])""")
-    private val merchantRx = Regex("""(\bto\b|\bat\b|\btowards\b|\bfrom\b|\bby\b)\s+([A-Za-z0-9@._&' -]{2,30}?)(?=\s+(?:on|via|ref|upi|using|a/c|acct|\.|,)|[.,;]|$)""", RegexOption.IGNORE_CASE)
+    /** A dot ends a name unless it follows an initial or a title: "M. K. STORES", "Mr. John". */
+    private const val NAME_DOT = """(?<!\b[A-Za-z])(?<!\bM[rs])(?<!\bMrs)\."""
+    /** Any script, since UPI apps show shop names in Tamil or Hindi too. */
+    private val merchantRx = Regex(
+        """\b(to|at|towards|from|by)(?:\s*:\s*|\s+)([\p{L}\p{M}0-9@._&'\u2019*+# -]{2,45}?)""" +
+            """(?=\s+(?:on|via|ref(?:no)?|rrn|upi|using|thru|through|a/c|acct|has\s+been|is\s+(?:credited|debited)|""" +
+            """for\s+(?:rs|inr|\u20B9|emi|auto\s?pay)|from\s+upi|in\s+your|value\s+\d)\b|\s*\(|\s*/\s*upi\b|\s*\n|\s*""" + NAME_DOT + """|\s*[,;]|\s*$)""",
+        RegexOption.IGNORE_CASE
+    )
 
     /** A phrase naming an account rather than a payee: "from your Indian Bank a/c XX3344". */
     private val notAPayeeRx = Regex("""\b(a/c|acct|account|bank|card|wallet|upi|ref|utr|balance|avl|your|my)\b""", RegexOption.IGNORE_CASE)
 
     /** Last resort: Indian alerts often shout the merchant. Everything here is never a merchant. */
-    private val capsRx = Regex("""\b([A-Z][A-Z0-9&.'-]{2,24})\b""")
+    private val capsRx = Regex("""\b[A-Z][A-Z0-9&.'-]*(?: +[A-Z][A-Z0-9&.'-]*)*\b""")
     private val capsStop = setOf(
         "INR", "RS", "UPI", "REF", "UTR", "OTP", "NEFT", "IMPS", "RTGS", "ATM", "POS", "NOT",
         "YOU", "CALL", "SMS", "BANK", "ACCT", "AVL", "BAL", "CR", "DR", "TXN", "INFO", "DEAR",
         "DEBITED", "CREDITED", "AMOUNT", "ACCOUNT", "TOTAL", "AVAIL", "BALANCE", "CUSTOMER",
         "BLOCK", "BLOCKUPI", "DISPUTE", "FRAUD", "REPORT", "HELP", "YOUR", "FROM", "THE", "USER",
         "TRANSACTION", "PAYMENT", "SPENT", "SENT", "PAID", "TRF", "REFNO", "CARD", "DEBIT", "CREDIT",
-        "P2M", "P2A", "MMT", "VPA", "LTD", "PVT", "CUST", "ID", "IF", "AND", "FOR", "ON", "AT", "TO"
+        "P2M", "P2A", "MMT", "VPA", "LTD", "PVT", "CUST", "ID", "IF", "AND", "FOR", "ON", "AT", "TO",
+        "IST", "RRN", "ACH", "ACHCR", "ACHDR", "NACH", "ECS", "INF", "NFS", "NFSCASH", "CASH", "WDL", "LMT", "CLR",
+        "USD", "EUR", "GBP", "IFSC", "XUTR", "ALERT", "UPDATE", "CC", "AC", "NO", "IS", "BY", "OF", "IN", "VIA",
+        "HDFC", "ICICI", "SBI", "AXIS", "KOTAK", "PNB", "IOB", "CUB", "TMB", "KVB", "CSB", "BOI", "BOB", "UCO", "IDBI",
+        "UTIB", "INDB", "HSBC", "BOBCARD", "JK", "UMRN"
     )
 
     /**
@@ -117,10 +130,18 @@ object TxnParser {
     private val upiPathRx = Regex("""\b(?:UPI|IMPS|NEFT|POS)(?:/[A-Za-z0-9 &.'@-]+){1,6}""", RegexOption.IGNORE_CASE)
     private val pathSkip = setOf("upi", "p2m", "p2a", "dr", "cr", "imps", "neft", "pos", "mmt", "ref")
 
+    /** "SWIGGY. Final balance is ...", "Amazon Pa Value 16-NOV", "u on 03-OCT": the path has already ended. */
+    private val pathTailRx = Regex("""(?:\.\s|\s+(?:value|on)\s+\d).*$""", RegexOption.IGNORE_CASE)
+
     private fun nameFromUpiPath(text: String): String? {
         val path = upiPathRx.find(text)?.value ?: return null
-        return path.split('/').drop(1).map { it.trim().trimEnd('.', ',', ';', ':') }
-            .lastOrNull { part -> part.length >= 2 && part.lowercase() !in pathSkip && part.any { it.isLetter() } && !part.contains('@') }
+        val parts = path.split('/').drop(1).map { it.replace(pathTailRx, "").trim().trimEnd('.', ',', ';', ':') }
+        fun isName(part: String) =
+            part.length >= 2 && part.lowercase() !in pathSkip && part.any { it.isLetter() } && !part.contains('@')
+        // The name follows the reference number; what comes after the name is a remark or a bank code.
+        val ref = parts.indexOfFirst { p -> p.count { it.isDigit() } >= 9 }
+        return parts.drop(ref + 1).firstOrNull { p -> ref >= 0 && isName(p) && p.none { it.isDigit() } }
+            ?: parts.lastOrNull { isName(it) && it.count { c -> c.isDigit() } < 6 }
     }
 
     /** Sender IDs are the only place an SMS says which bank it came from. */
@@ -193,13 +214,80 @@ object TxnParser {
         RegexOption.IGNORE_CASE
     )
 
+    /** "RAVI KUMAR-9876543210@su": the name, then the handle. Read whole, the handle came out as "KUMAR-9876543210@su". */
+    private const val namedHandle = """\b(?:from|to)\s+((?-i:[A-Z])[A-Za-z .&']{1,40}?)\s*-\s*([A-Za-z0-9._]{2,64}@[a-z]{2,12})\b"""
+    private val namedHandleRx = Regex(namedHandle, RegexOption.IGNORE_CASE)
+
     /** Alerts that put the name where the general rules cannot see it. */
     private val namedRx = listOf(
         // IOB: "debited for payee District M for Rs. 347.20".
-        Regex("""\bfor\s+payee\s+([A-Za-z0-9][A-Za-z0-9 .&'/()*_-]{1,40}?)\s+for\s+(?:Rs|INR|\u20B9)""", RegexOption.IGNORE_CASE),
-        Regex("""linked to mobile [0-9Xx*]+-\s*([A-Za-z][A-Za-z .]{2,30}?)\s*[(.]""", RegexOption.IGNORE_CASE),
-        Regex(""";\s*([A-Za-z][A-Za-z .&]{2,30}?)\s+credited\b""", RegexOption.IGNORE_CASE)
+        """\bfor\s+payee\s+([^\n]{2,60}?)\s+for\s+(?:Rs|INR|\u20B9)""",
+        // IOB: "credited by Rs.906.00 on 2026-08-28, from RAVI KUMAR-9876543210@su(UPI Ref no".
+        namedHandle,
+        """linked to mobile [0-9Xx*]+\s*[-\u2013]\s*([A-Za-z][A-Za-z .]{2,40}?)\s*(?:\(|$NAME_DOT)""",
+        // ICICI, IDBI, IDFC: "debited for Rs 180 on 10-Nov-26; [Bal Rs 500] HOTEL SARADHAS credited".
+        """;\s*(?:Bal\s+(?:Rs\.?|INR)\s*[\d,.]+\s+)?([A-Za-z0-9][A-Za-z0-9 .&'()*_/-]{1,40}?)\s+credited\b""",
+        // ICICI card: "spent using ICICI Bank Card XX5678 on 06-Sep-26 on Swiggy. Avl Limit".
+        """\bspent\b[^\n]*?\bon\s+\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}\s+on\s+([A-Za-z0-9][^\n]{1,40}?)\s*(?:$NAME_DOT|\bavl\b|$)""",
+        // Axis card: the shop has a line of its own under the date and time.
+        """\d{1,2}:\d{2}(?::\d{2})?(?:\s*IST)?\s*\n\s*(?!avl|not\b|sms\b|upi/)([A-Za-z0-9][^\n/]{1,40}?)\s*\n""",
+        // Axis debit card: "debited from A/c no. XX312225 on BURGRILL 04-12-2025".
+        """\bdebited\s+from\s+a/c[^\n]*?\son\s+([A-Za-z][^\n]{1,40}?)\s+\d{1,2}-\d{1,2}-\d{4}""",
+        // Yes Bank: "Card X3349 @UPI_C N S FUEL PORT 24-08-2025".
+        """@UPI_([A-Za-z0-9][^\n]{1,40}?)\s+\d{1,2}-\d{1,2}-\d{4}""",
+        // HSBC: "as NEFT from CHAS A/c ***6983 of John Doe".
+        """\bfrom\s+\S+\s+a/c\s+[*xX\d]+\s+of\s+([A-Za-z][A-Za-z .&']{1,40}?)\s*(?:$NAME_DOT|\bon\b|$)"""
+    ).map { Regex(it, RegexOption.IGNORE_CASE) }
+
+    /** "Info: Amazon.", "InfoACH*LICHousin.", "Info INF*000169831922*RAVI SAL.": the name is the last part of it. */
+    private val infoRx = Regex("""\bI(?:nfo|NFO)\s*[:\-]?\s*(?=[A-Z])(?!Call|Visit)([^\n]{2,70}?)(?:\.(?=\s|[A-Z]|$)|$)""")
+
+    private fun nameFromInfo(text: String): String? =
+        infoRx.find(text)?.groupValues?.get(1)?.split('*', '/', '-')?.map { it.trim() }?.lastOrNull { part ->
+            part.length >= 3 && part.uppercase() !in capsStop && part.count { it.isLetter() } > part.count { it.isDigit() } &&
+                !accountWordRx.containsMatchIn(part)
+        }
+
+    private val currencyRx = Regex("""^(?:rs|inr|rupees|\u20B9)\.?\s*(?:\d|$)""", RegexOption.IGNORE_CASE)
+    private val accountWordRx = Regex("""\b(?:a/c|acct|account)\b""", RegexOption.IGNORE_CASE)
+    /** "XXXX6785" or "XXXXXX9886 to RAMESH": an account number, whatever follows it. */
+    private val maskedNameRx = Regex("""^[xX*.]{2,}\d*\b(?:\s+to\s+)?""")
+
+    /** "and credited to a/c XX1465", "and a/c XX456 credited": the only thing said about the other side. */
+    private val creditedAccountRx = Regex(
+        """\bcredited\s+to\s+(?:a/c|acct|account)\s*(?:no\.?)?\s*[xX*.]*(\d{3,})|(?:and|&)\s+(?:a/c|acct|account)\s*(?:no\.?)?\s*[xX*.]*(\d{3,})\s+(?:is\s+)?credited\b""",
+        RegexOption.IGNORE_CASE
     )
+    private val debitedAccountRx = Regex(
+        """\bdebited\s+from\s+(?:a/c|acct|account)\s*(?:no\.?)?\s*[xX*.]*(\d{3,})""", RegexOption.IGNORE_CASE
+    )
+    private fun otherAccountRx(isDebit: Boolean) = if (isDebit) creditedAccountRx else debitedAccountRx
+
+    /** The user's own account, never the one on the other side. IOB shows only two digits of it ("XXXXX76"). */
+    private fun ownAccountOf(text: String, isDebit: Boolean) = accountOf(otherAccountRx(isDebit).replace(text, " "))
+
+    private val rechargeRx = Regex("""\brecharge\b[^.\n]{0,30}?\b(Jio|Airtel|Vi|BSNL)\b""", RegexOption.IGNORE_CASE)
+    private val atmRx = Regex("""\bwithdrawn\b|cash\s*wdl\b|\batm\s*(?:wdl|cash)\b|\bother\s+bank\s+atm\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * When the bank names no one, what it does say is still more use than "Unknown": the other
+     * account's last digits, or that it was cash from an ATM. See Payee.isStandIn.
+     */
+    private fun standIn(text: String, isDebit: Boolean): String? {
+        if (isDebit && atmRx.containsMatchIn(text)) return com.spendpulse.data.Payee.ATM
+        val other = otherAccountRx(isDebit).find(text)
+            ?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.takeLast(4)
+        if (other != null && other != ownAccountOf(text, isDebit)) return com.spendpulse.data.Payee.ACCOUNT_PREFIX + other
+        rechargeRx.find(text)?.let { if (isDebit) return it.groupValues[1] + " recharge" }
+        return when {
+            isDebit && Regex("""\bbill\s+payment\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Bill payment"
+            isDebit -> null
+            Regex("""\binterest\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Interest"
+            Regex("""\bcash\s?back\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Cashback"
+            Regex("""\bdeposited\s+in\s+cash\b|\bcash\b[^.]{0,20}\bdeposited\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Cash deposit"
+            else -> null
+        }
+    }
 
     fun looksLikeSelfTransfer(text: String) = selfTransferRx.containsMatchIn(text)
 
@@ -244,15 +332,15 @@ object TxnParser {
         val cut = helpTailRx.find(fullText)?.range?.first
         val text = if (cut != null && cut > 0) fullText.substring(0, cut) else fullText
         val hits = merchantRx.findAll(text)
-            .map { it.groupValues[1].lowercase() to it.groupValues[2].trim().trim('-', '.', ' ') }
+            .map { it.groupValues[1].lowercase() to it.groupValues[2].trim().replace(maskedNameRx, "").trim('-', '.', ' ') }
             .filter { (_, name) -> name.length >= 2 && !notAPayeeRx.containsMatchIn(name) }
             .filter { (_, name) -> !name.equals(bank, ignoreCase = true) }
             // "A/C X7390 debited by 450.0 on 19Dec26" offers "450.0" as a payee. It is the
             // amount. Anything with no letter in it is a number, a date or a reference.
             .filter { (_, name) -> name.any { it.isLetter() } }
             .filter { (_, name) ->
-                val first = name.lowercase().split(' ', '.').firstOrNull().orEmpty()
-                name.lowercase() !in notAName && first !in setOf("rs", "inr", "rupees", "\u20B9")
+                // "Rs 450" is the amount; "RS TRADERS" is a shop.
+                name.lowercase() !in notAName && !currencyRx.containsMatchIn(name)
             }
             .toList()
         if (hits.isNotEmpty()) {
@@ -267,11 +355,15 @@ object TxnParser {
         // handle is left whole, because that is what groups their payments together.
         if (vpa != null) return prettyHandle(vpa, handleIsPhone)
         nameFromUpiPath(text)?.let { return titleIfLower(it) }
+        nameFromInfo(text)?.let { return titleIfLower(it) }
+        standIn(fullText, isDebit)?.let { return it }
         // "ICICI Bank Acct XX1156 debited..." must not yield "ICICI" as the merchant.
         val bankWords = bank?.split(' ', '&')?.map { it.uppercase() }?.toSet() ?: emptySet()
-        val shouted = capsRx.findAll(text).map { it.groupValues[1] }
-            .filter { it !in capsStop && it.uppercase() !in bankWords && !it.any { c -> c.isDigit() } }
-            .firstOrNull()
+        val shouted = capsRx.findAll(text.replace(accountWordRx, " a/c ")).map { run ->
+            run.value.split(Regex(" +")).map { it.trim('.', '-', '\'') }
+                .filter { it !in capsStop && it !in bankWords && !it.any { c -> c.isDigit() } }
+                .joinToString(" ")
+        }.firstOrNull { name -> name.split(' ').any { it.length >= 3 } }
         return shouted ?: "Unknown"
     }
 
@@ -344,7 +436,8 @@ object TxnParser {
 
     /** "Rahul paid you", "Priya has sent \u20B9200 to you": money coming in, despite "paid" and "sent". */
     private val toYouRx = Regex(
-        """\b(?:paid|sent)\s+(?:you\b|(?:(?:\u20B9|rs\.?|inr)\s?)?[\d,]+(?:\.\d{1,2})?\s+to\s+you\b)""",
+        """\b(?:paid|sent)\s+(?:you\b|(?:(?:\u20B9|rs\.?|inr)\s?)?[\d,]+(?:\.\d{1,2})?\s+to\s+you\b)|""" +
+            """\bsent\s+(?:\u20B9|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+to\s+your\s+(?:\w+\s+){0,3}(?:a/c|account)\b""",
         RegexOption.IGNORE_CASE
     )
     private val payerRx = Regex("""(?:^|[.!]\s+)([A-Za-z][A-Za-z .]{1,29}?)\s+(?:has\s+)?(?:just\s+)?(?:paid|sent)\b""", RegexOption.IGNORE_CASE)
@@ -419,19 +512,23 @@ object TxnParser {
         if (!isCredit && !isDebit) return null
 
         val bank = bankOf(sender) ?: bankFromText(text)
-        val vpa = vpaRx.find(text)?.groupValues?.get(1)
+        val vpa = namedHandleRx.find(text)?.groupValues?.get(2) ?: vpaRx.find(text)?.groupValues?.get(1)
         val debitFirst = isDebit && !isCredit ||
             (isDebit && isCredit && debitRx.find(text)!!.range.first < creditRx.find(text)!!.range.first)
         val local = vpa?.substringBefore('@')
         val handleIsPhone = local != null && phoneRx.matches(local)
+        val cardBill = cardBillRx.containsMatchIn(text) && !purchaseRx.containsMatchIn(text)
         // A fee the bank took has no shop behind it; name it for what it was.
         val charge = if (debitFirst && vpa == null) chargeKindOf(text) else null
-        val payer = if (toYou) payerRx.find(text)?.groupValues?.get(1)?.trim() else null
+        val payer = if (toYou) payerRx.find(text)?.groupValues?.get(1)?.replace(Regex("^.*[A-Za-z]{3,}\\.\\s+"), "")?.trim() else null
         val merchant = if (charge != null) "$CHARGE_PREFIX \u00b7 $charge"
             else if (payer != null) titleIfLower(payer)
             else com.spendpulse.data.Payee.clean(
-                namedRx.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1)?.trim() }
+                namedRx.firstNotNullOfOrNull { rx ->
+                    rx.find(text)?.groupValues?.get(1)?.trim()?.takeIf { n -> n.any { it.isLetter() } && !accountWordRx.containsMatchIn(n) }
+                }?.let { prettyHandle(it, handleIsPhone) }
                     ?: merchantOf(text, debitFirst, vpa, bank, handleIsPhone)
+                        .let { if (it == "Unknown" && cardBill) "Credit card bill" else it }
             ).let { if (vpa != null) titleIfLower(it) else it }
 
         // Treat it as a person when the handle is a phone number, when the payee itself is one,
@@ -444,14 +541,13 @@ object TxnParser {
             else -> false
         }
 
-        val cardBill = cardBillRx.containsMatchIn(text) && !purchaseRx.containsMatchIn(text)
         return ParsedTxn(
             cardBill = cardBill,
             salary = !debitFirst && looksLikeSalary(text),
             amountPaise = paise,
             isDebit = debitFirst,
             merchant = merchant,
-            account = accountOf(text),
+            account = ownAccountOf(text, debitFirst),
             utr = utrRx.find(text)?.groupValues?.get(1),
             vpa = vpa,
             isPerson = person,

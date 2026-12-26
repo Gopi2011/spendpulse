@@ -179,6 +179,52 @@ class TxnParserTest {
             "VM-IOBCHN-S")!!.merchant)
     }
 
+    private fun nameOf(text: String, sender: String? = "VM-HDFCBK-S") = TxnParser.parse(text, sender)!!.merchant
+
+    @Test fun iobNamesWithAHandleOrPunctuation() {
+        val p = TxnParser.parse(
+            "Your a/c no. XXXXX76 is credited by Rs.906.00 on 2026-12-20 17, from RAVI KUMAR-9876543210@ybl(UPI Ref no 560699645381).Payer Remark - lunch -IOB",
+            "VM-IOBCHN-S")!!
+        assertEquals("RAVI KUMAR", p.merchant)
+        assertEquals("9876543210@ybl", p.vpa)
+        assertFalse(p.isDebit)
+        for (name in listOf("K. RAMESH", "A2B (VELACHERY), CHENNAI", "7 STAR TEA STALL")) assertEquals(name, nameOf(
+            "Your a/c XXXXX76 debited for payee $name for Rs. 50.00 on 2026-12-26, ref 672673528970.If not you, report to your bank immediately-IOB.",
+            "VM-IOBCHN-S"))
+    }
+
+    /** Words that follow the name were read as part of it, or stopped it being read at all. */
+    @Test fun nameEndsWhereTheBanksWordsBegin() {
+        assertEquals("Chai Point", nameOf("A/c X0000 debited INR 125.00 Dt 01-12-26 12:00:00 to Chai Point thru UPI:100000000001.Bal INR 900.00-PNB", "VM-PNBSMS-S"))
+        assertEquals("Chai Point", nameOf("A/c X0000 credited INR 125.00 From Chai Point/UPI:100000000001. Bal INR 900.00-PNB", "VM-PNBSMS-S"))
+        assertEquals("Ravi Kumar", nameOf("Rs. 100 sent from a/c xx2743 on 17-Dec-26 to Ravi Kumar (UPI Ref: 100000000001). Not you? Call 1800"))
+        assertEquals("Ravi Kumar", nameOf("Rs.1500.00 transferred from A/c ...1234 to:Ravi Kumar. Total Bal:Rs.15000.00CR", "VM-BOBTXN-S"))
+        assertEquals("K. Ramesh", nameOf("Dear UPI user A/C X7390 debited by 450.0 on date 19Dec26 trf to K. Ramesh Refno 123456789012. -SBI", "AD-SBIUPI-S"))
+        assertEquals("M. K. STORES", nameOf("Acct XX123 Dr. INR 80.00 on 18/12/2026 to M. K. STORES; UPI: 100000000006; Bal INR 3,669.50", "AD-CANBNK-S"))
+        assertEquals("RS TRADERS", nameOf("Your A/c XX1111 has been credited with INR 500.00 by RS TRADERS. JK BANK"))
+        assertEquals("முருகன் ஸ்டோர்ஸ்", nameOf("Paid \u20B9250 to முருகன் ஸ்டோர்ஸ். From HDFC Bank \u2022\u20224821", null))
+    }
+
+    @Test fun cardAndInfoAlertsNameTheShop() {
+        assertEquals("Swiggy", nameOf("INR 500.00 spent using ICICI Bank Card XX5678 on 06-Dec-26 on Swiggy. Avl Limit: INR 1,50,000.00.", "JD-ICICIB-S"))
+        assertEquals("Blinkit", nameOf("Spent INR 174\nAxis Bank Card no. XX7441\n13-12-26 21:35:56 IST\nBlinkit\nAvl Limit: INR 6652.78\nNot you? SMS BLOCK 7441", "AX-AXISBK-S"))
+        assertEquals("BAJAJ FINSERV", nameOf("ICICI Bank Acc XX710 debited Rs. 4,500.00 on 10-Dec-26 InfoACH*BAJAJ FINSERV.Avl Bal Rs. 50,000.00", "JD-ICICIB-S"))
+        assertEquals("JOHN DOE", nameOf("INR 25,000.00 deposited to A/c XXX1234 towards UPI/CR/C224513287910/JOHN DOE/u on 03-DEC-2026 . Clear Bal is INR 30,123.00", "VM-BDNBNK-S"))
+    }
+
+    /** No name in the message, but it does say which account, or that it was cash. */
+    @Test fun saysWhatItCanWhenNoOneIsNamed() {
+        val p = TxnParser.parse("Your a/c no. XXXXX76 is debited for Rs.500.00 on 2026-12-20 and credited to a/c no. XXXXX4321 (UPI Ref no 560699645383) -IOB", "VM-IOBCHN-S")!!
+        assertEquals("Account ending 4321", p.merchant)
+        assertNull(p.account)                       // 4321 is theirs, not the user's
+        assertEquals("ATM withdrawal", nameOf("ICICI Bank Acc XX921 debited Rs. 10,000.00 on 20-Dec-26 NFSCASH WDL. Avb Bal Rs. 3,943.84.", "JD-ICICIB-S"))
+        assertEquals("Unknown", nameOf("Rs.500.00 debited from A/c XX1111 on 09-Dec-26. Avl Bal Rs.900.00"))
+    }
+
+    /** A UPI autopay mandate number looks like a handle but changes every time. */
+    @Test fun mandateNumberIsNotAHandle() = assertNull(TxnParser.parse(
+        "Your A/c has been debited towards Google Play for INR 15.00 on 21-12-26. 0a1b2c3d4e5f60718293a4b5c6d7e8f9@ptaxis - Axis Bank", "AX-AXISBK-S")!!.vpa)
+
     /** Canara shouts "DEBITED"; the payee is the last named part of the UPI path. */
     @Test fun nameFromAUpiPath() = assertEquals("SWIGGY", TxnParser.parse(
         "An amount of INR 450.00 has been DEBITED to your account XXX4821 on 19/12/2026 towards UPI/412345678901/SWIGGY. Total Avail.bal INR 52300.00. - Canara Bank",

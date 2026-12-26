@@ -93,6 +93,7 @@ class SpendApp : Application() {
         }
         Thread {
             try { kotlinx.coroutines.runBlocking { repo.mergeCommuteIntoTravel() } } catch (_: Throwable) {}
+            try { kotlinx.coroutines.runBlocking { com.spendpulse.data.SmsImporter.nameUnknowns(this@SpendApp, repo) } } catch (_: Throwable) {}
             try { kotlinx.coroutines.runBlocking { repo.fillFromKnownPayees() } } catch (_: Throwable) {}
             try { kotlinx.coroutines.runBlocking { com.spendpulse.data.SmsImporter.removeLedgerEntries(this@SpendApp, repo) } } catch (_: Throwable) {}
         }.apply { isDaemon = true }.start()

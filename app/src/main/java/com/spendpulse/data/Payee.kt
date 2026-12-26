@@ -5,7 +5,15 @@ package com.spendpulse.data
  * "Mr RAVI KUMAR" from another, "ravikumar@okaxis" over UPI. These say when they are one.
  */
 object Payee {
-    private val lead = Regex("""^(?:(?:vpa|transfer from|transfer to|mr|mrs|ms|shri|smt)\b\.?\s*)+""", RegexOption.IGNORE_CASE)
+    private val lead = Regex("""^(?:(?:vpa|transfer from|transfer to|(?:neft|rtgs|imps) by|sender|beneficiary|mr|mrs|ms|shri|smt)\b\.?\s*)+""", RegexOption.IGNORE_CASE)
+
+    /** What a payment is called when the bank says where the money went but not to whom. */
+    const val ATM = "ATM withdrawal"
+    const val ACCOUNT_PREFIX = "Account ending "
+
+    /** No real name yet, so one that arrives later (the UPI app's alert) should take its place. */
+    fun isStandIn(merchant: String) =
+        merchant.equals("Unknown", ignoreCase = true) || merchant == ATM || merchant.startsWith(ACCOUNT_PREFIX)
 
     /** The payee's name without the bank's wording around it. */
     fun clean(name: String): String = name.trim().replace(lead, "").trim().ifEmpty { name.trim() }
