@@ -165,6 +165,20 @@ class TxnParserTest {
         )) assertEquals(text, "Unknown", TxnParser.parse(text, "VM-HDFCBK-S")!!.merchant)
     }
 
+    /** IOB writes "for payee X for Rs."; with no to/at/towards in front, X came out as Unknown. */
+    @Test fun nameAfterForPayee() {
+        val p = TxnParser.parse(
+            "Your a/c XXXXX76 debited for payee District M for Rs. 347.20 on 2026-12-26, ref 672673528969.If not you, report to your bank immediately-IOB.",
+            "VM-IOBCHN-S")!!
+        assertEquals("District M", p.merchant)
+        assertEquals(34720L, p.amountPaise)
+        assertTrue(p.isDebit)
+        assertEquals("672673528969", p.utr)
+        assertEquals("RAVI KUMAR S", TxnParser.parse(
+            "Your a/c XXXXX76 debited for payee RAVI KUMAR S for Rs. 50.00 on 2026-12-26, ref 672673528970.If not you, report to your bank immediately-IOB.",
+            "VM-IOBCHN-S")!!.merchant)
+    }
+
     /** Canara shouts "DEBITED"; the payee is the last named part of the UPI path. */
     @Test fun nameFromAUpiPath() = assertEquals("SWIGGY", TxnParser.parse(
         "An amount of INR 450.00 has been DEBITED to your account XXX4821 on 19/12/2026 towards UPI/412345678901/SWIGGY. Total Avail.bal INR 52300.00. - Canara Bank",

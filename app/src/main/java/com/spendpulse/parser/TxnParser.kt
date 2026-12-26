@@ -195,6 +195,8 @@ object TxnParser {
 
     /** Alerts that put the name where the general rules cannot see it. */
     private val namedRx = listOf(
+        // IOB: "debited for payee District M for Rs. 347.20".
+        Regex("""\bfor\s+payee\s+([A-Za-z0-9][A-Za-z0-9 .&'/()*_-]{1,40}?)\s+for\s+(?:Rs|INR|\u20B9)""", RegexOption.IGNORE_CASE),
         Regex("""linked to mobile [0-9Xx*]+-\s*([A-Za-z][A-Za-z .]{2,30}?)\s*[(.]""", RegexOption.IGNORE_CASE),
         Regex(""";\s*([A-Za-z][A-Za-z .&]{2,30}?)\s+credited\b""", RegexOption.IGNORE_CASE)
     )
