@@ -257,7 +257,7 @@ fun InsightsScreen(d: Dashboard, budgets: Map<String, Long>, vm: MainViewModel, 
                 StatsRow(d, budgets["Total"], planSummary(d, plan)?.leftToSpend)
             }
             item(key = "flow") { MoneyFlow(d) }
-            item(key = "merchants") { TopMerchants(d.txns) }
+            item(key = "merchants") { TopMerchants(d.txns) { vm.selected.value = it } }
         }
         if (section == 1) {
             item { CardsRow(vm) { onTab(2) } }

@@ -10,6 +10,8 @@ import kotlin.math.roundToInt
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -173,10 +175,11 @@ fun RecentCard(items: List<Txn>, subs: List<String>, onOpen: (Long) -> Unit, onS
 
 /**
  * Where most money went: the top five circle a centre that names one of them at a time.
- * Tapping a merchant, in the ring or the list, keeps it in the centre.
+ * Tapping a merchant, in the ring or the list, keeps it in the centre and shows its payments;
+ * one with a single payment goes straight to that payment.
  */
 @Composable
-fun TopMerchants(txns: List<Txn>) {
+fun TopMerchants(txns: List<Txn>, onOpen: (Long) -> Unit) {
     val names = LocalPayeeNames.current
     val groups = remember(txns, names) { com.spendpulse.data.Payee.top(txns, names) }
     if (groups.isEmpty()) return
@@ -192,7 +195,15 @@ fun TopMerchants(txns: List<Txn>) {
             selected = i % items.size
         }
     }
-    val choose = { i: Int -> selected = i; picked = true }
+    // The payments themselves, not the merchant's place in the list: naming one of them can move it.
+    var shown by remember { mutableStateOf<Pair<String, Set<Long>>?>(null) }
+    fun choose(i: Int) {
+        selected = i
+        picked = true
+        val list = spent.getOrNull(i).orEmpty()
+        if (list.size == 1) onOpen(list.first().id)
+        else if (list.isNotEmpty()) shown = items[i].first to list.map { it.id }.toSet()
+    }
     val turn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { turn.animateTo(360f, tween(items.size * 2_000, easing = LinearEasing)) }
     val up = grow(1f, 900)
@@ -207,7 +218,8 @@ fun TopMerchants(txns: List<Txn>) {
             val (name, value) = items[selected.coerceIn(0, items.lastIndex)]
             val count = spent.getOrNull(selected)?.size ?: 0
             Column(
-                Modifier.size(156.dp).graphicsLayer { scaleX = up; scaleY = up }.background(ring, CircleShape).padding(12.dp),
+                Modifier.size(156.dp).graphicsLayer { scaleX = up; scaleY = up }.clip(CircleShape).background(ring)
+                    .clickable(onClickLabel = "Show payments") { choose(selected.coerceIn(0, items.lastIndex)) }.padding(12.dp),
                 Arrangement.Center, Alignment.CenterHorizontally
             ) {
                 Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -246,6 +258,36 @@ fun TopMerchants(txns: List<Txn>) {
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
                 )
                 Text(rupees(value), fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    shown?.let { (name, ids) ->
+        MerchantPayments(name, txns.filter { it.id in ids }.sortedByDescending { it.timestamp }, onOpen) { shown = null }
+    }
+}
+
+/** Every payment behind one top merchant. Tapping one opens its details over this list. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MerchantPayments(name: String, list: List<Txn>, onOpen: (Long) -> Unit, onDismiss: () -> Unit) {
+    // The last one was deleted from its details.
+    if (list.isEmpty()) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+            item {
+                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    rupees(list.filterNot { it.excluded }.sumOf { it.amountPaise }) + " \u00b7 " +
+                        if (list.size == 1) "1 payment" else "${list.size} payments",
+                    Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
+                TxnLine(t, showDivider = i > 0, onClick = { onOpen(t.id) })
             }
         }
     }
