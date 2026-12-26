@@ -36,7 +36,7 @@ private fun floorNote(bank: String) = when (bank) {
 @Composable
 fun SmsLimitsGroup(vm: MainViewModel) {
     val ctx = LocalContext.current
-    val cards by vm.cards.collectAsStateWithLifecycle()
+    val cards by vm.everyCard.collectAsStateWithLifecycle()
     val banks = cards.map { it.bank }.filter { it != "Other" }.distinct()
         .ifEmpty { listOf("HDFC Bank", "ICICI Bank", "Canara Bank") }
     var open by rememberSaveable { mutableStateOf(false) }

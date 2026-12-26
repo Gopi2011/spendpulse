@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,16 +31,20 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun PeopleOrbit(people: List<PersonSpend>, onPick: (PersonSpend) -> Unit) {
     if (people.isEmpty()) return
-    val take = people.take(6)
-    val biggest = take.maxOf { it.totalPaise }.coerceAtLeast(1L)
-    PastelCard(Pastel.LILAC, Modifier.fillMaxWidth().enter()) {
+    // Five fit without scrolling far; the rest are one tap away.
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val more = people.size - 5
+    val take = if (expanded) people else people.take(5)
+    val biggest = people.maxOf { it.totalPaise }.coerceAtLeast(1L)
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, spring(dampingRatio = .5f), label = "arrow")
+    PastelCard(Pastel.LILAC, Modifier.fillMaxWidth().enter().animateContentSize(spring(dampingRatio = .75f, stiffness = Spring.StiffnessMediumLow))) {
         Text("Sent to people", style = MaterialTheme.typography.titleSmall)
         Text(rupees(rolling(people.sumOf { it.totalPaise })), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            take.forEachIndexed { i, p ->
+            take.forEachIndexed { i, p -> key(p.key) {
                 var go by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { kotlinx.coroutines.delay(i * 100L); go = true }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay((if (i < 5) i else i - 5) * 100L); go = true }
                 val pop by animateFloatAsState(
                     if (go) 1f else 0f, spring(dampingRatio = .4f, stiffness = Spring.StiffnessLow), label = "face"
                 )
@@ -52,10 +58,18 @@ fun PeopleOrbit(people: List<PersonSpend>, onPick: (PersonSpend) -> Unit) {
                     ) { Text(p.name.take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
                     Text(p.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
+            } }
+            if (more > 0 && !expanded) Column(
+                Modifier.width(62.dp).pressable { expanded = true }, horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.MoreHoriz, "Show everyone", tint = MaterialTheme.colorScheme.background)
+                }
+                Text("$more more", fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
             }
         }
-        take.forEachIndexed { i, p ->
-            Column(Modifier.fillMaxWidth().enter(i + 1).pressable { onPick(p) }.padding(top = 12.dp)) {
+        take.forEachIndexed { i, p -> key(p.key) {
+            Column(Modifier.fillMaxWidth().enter(if (i < 5) i + 1 else i - 4).pressable { onPick(p) }.padding(top = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Text(
                         p.name + " · " + (if (p.count == 1) "1 payment" else "${p.count} payments"),
@@ -66,6 +80,17 @@ fun PeopleOrbit(people: List<PersonSpend>, onPick: (PersonSpend) -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 FillBar(p.totalPaise.toFloat() / biggest, DonutColors[i % DonutColors.size])
             }
+        } }
+        if (more > 0) Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp).pressable { expanded = !expanded }
+                .clip(CircleShape).background(MaterialTheme.colorScheme.onSurface).padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                if (expanded) "Show less" else "Show all ${people.size}",
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.background
+            )
+            ArrowMark(Modifier.padding(start = 8.dp), size = 22.dp, turn = turn, arrow = Arrow.OPEN, onInk = true)
         }
     }
 }

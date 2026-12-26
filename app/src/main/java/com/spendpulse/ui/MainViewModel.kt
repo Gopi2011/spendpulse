@@ -213,10 +213,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (day != null && d.indexOf(t.timestamp) != day) return@filter false
             // A name the user gave a payee counts as searchable text, so "Amma" finds
             // payments whose alert only ever said 9876543210@ybl.
-            val label = named[t.vpa ?: t.merchant.lowercase()].orEmpty()
+            val label = com.spendpulse.data.Payee.label(t, named).orEmpty()
             val matches = q.isBlank() || t.merchant.contains(q, true) || t.category.contains(q, true) ||
                 t.subCategory?.contains(q, true) == true ||
-                t.note.contains(q, true) || t.vpa?.contains(q, true) == true || label.contains(q, true)
+                t.note.contains(q, true) || t.vpa?.contains(q, true) == true || label.contains(q, true) ||
+                // One person's payments can be spelled two ways: "RAVI KUMAR" and "ravikumar@okaxis".
+                com.spendpulse.data.Payee.same(q, null, t.merchant, t.vpa)
             matches && when (f) { TxnFilter.ALL -> true; TxnFilter.SPENT -> t.isDebit; TxnFilter.INCOME -> !t.isDebit }
         }.sortedByDescending { it.timestamp }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -253,8 +255,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return "acct|$last4"
     }
 
-    /** One card per account seen this month, biggest spender first. */
-    val cards = combine(state, repo.all, com.spendpulse.data.SimStore.all) { d, all, sims ->
+    /** Every account and card seen this month, whether or not its balance is known. */
+    val everyCard = combine(state, repo.all, com.spendpulse.data.SimStore.all) { d, all, sims ->
         val sole = soleAccounts(all)
         d.txns.filter { it.isDebit && !it.excluded && (it.bank != null || it.account != null) }
             .groupBy { cardKeyOf(it, sole) }
@@ -273,8 +275,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sim = list.firstNotNullOfOrNull { it.account }?.let { sims[it] } ?: sims[key.substringAfter('|')]
                 )
             }
-            .let { CardPairs.merge(it) }
-            .sortedByDescending { it.spentPaise }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** One card per account whose balance a bank SMS has given, biggest spender first. */
+    val cards = combine(everyCard, com.spendpulse.data.BalanceStore.all) { found, balances ->
+        CardPairs.shown(found) { balanceFor(it, balances) != null }.sortedByDescending { it.spentPaise }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Tapping a card shows only what went out of it. Tapping it again clears the filter. */
@@ -286,22 +291,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearCard() { cardKey.value = null }
 
     /**
-     * Payments to people, newest month first, biggest first. Keyed by UPI handle where there is
-     * one so the same person stays one row even when the alert spells their name differently.
+     * Payments to people this month, biggest first. One person stays one row even when the
+     * alerts spell their name differently or only some of them give a UPI handle.
      */
     val people = combine(state, repo.personLabels) { d, labels ->
         val named = labels.associate { it.key to it.name }
-        d.txns.filter { it.isDebit && !it.excluded && it.isPerson }
-            .groupBy { it.vpa ?: it.merchant.lowercase() }
-            .map { (key, list) ->
-                PersonSpend(
-                    key = key,
-                    name = named[key] ?: list.first().merchant.ifBlank { key },
-                    totalPaise = list.sumOf { it.amountPaise },
-                    count = list.size
-                )
-            }
-            .sortedByDescending { it.totalPaise }
+        val payee = com.spendpulse.data.Payee
+        payee.top(d.txns.filter { payee.isPerson(it) }, named, Int.MAX_VALUE).map { (name, list) ->
+            PersonSpend(
+                key = list.first().let { it.vpa ?: it.merchant.lowercase() },
+                name = name,
+                totalPaise = list.sumOf { it.amountPaise },
+                count = list.size
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun namePerson(t: Txn, name: String) = viewModelScope.launch { repo.namePerson(t, name) }
@@ -313,10 +316,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** Opens Activity showing just this person's payments. */
-    /** Opening Activity from a category or a payee narrows it to that name; this shows everything again. */
-    fun clearSearch() {
-        if (query.value.isBlank()) return
+    /** Tapping the Activity tab starts it fresh: no search, no filter, no single card or day. */
+    fun resetActivity() {
         query.value = ""; filter.value = TxnFilter.ALL; allTime.value = false
+        clearCard(); clearDay()
     }
 
     fun showPerson(p: PersonSpend) { query.value = p.name; filter.value = TxnFilter.SPENT }

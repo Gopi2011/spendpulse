@@ -1,5 +1,7 @@
 package com.spendpulse.data
 
+import com.spendpulse.parser.Categorizer
+
 /**
  * One person or shop reaches the app under several spellings: "RAVI KUMAR" from one bank,
  * "Mr RAVI KUMAR" from another, "ravikumar@okaxis" over UPI. These say when they are one.
@@ -17,6 +19,37 @@ object Payee {
 
     /** The payee's name without the bank's wording around it. */
     fun clean(name: String): String = name.trim().replace(lead, "").trim().ifEmpty { name.trim() }
+
+    /** Words that make a name a business, or the bank's own wording, rather than someone. */
+    private val notSomeone = Regex(
+        """\b(?:stores?|mart|shops?|trad(?:ers?|ing)|enterprises?|agenc(?:y|ies)|hotels?|lodge|mess|bhavan|foods?|caterers?|bakers?|""" +
+            """sweets|stall|bar|wines?|tasmac|textiles?|silks|jewell?er(?:s|y)|sal(?:o|oo)n|studio|beauty|tailors?|laundry|""" +
+            """hardwares?|electricals?|mobiles?|communications?|xerox|print(?:s|ers?)|stationer(?:s|y)|motors?|garage|works|fuels?|bunk|""" +
+            """gas|station|travels?|tours?|transport|logistics|courier|ltd|limited|pvt|private|llp|inc|company|corporation|corp|""" +
+            """india|services?|solutions?|technolog(?:y|ies)|systems|industries|centre|center|house|world|zone|online|digital|""" +
+            """school|college|university|academy|institute|trust|foundation|temple|church|club|gym|fitness|association|govt|""" +
+            """government|municipal|board|department|finance|financial|finserv|capital|securities|broking|bank|payments?|pay|""" +
+            """paytm|phonepe|gpay|google|razorpay|billdesk|payu|cashfree|upi|neft|imps|rtgs|nach|ach|transfer|refund|""" +
+            """autopay|mandate|statement|entry|card|bill|charges?|fees?|sbi|hdfc|icici|axis|kotak|idfc|canara)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val nameRx = Regex("""[\p{L}\p{M}][\p{L}\p{M}.' ]{2,39}""")
+    private val sentTo = setOf("Other", "Transfers", "Gifts & Donations")
+
+    /**
+     * Money sent to a person. The parser knows when the alert gives a UPI handle; many banks give
+     * only a name ("RAVI KUMAR credited. UPI:4123..."), so a bank transfer to what reads as a
+     * name counts too. Filing it under a shopping category says it was a shop after all.
+     */
+    fun isPerson(t: Txn): Boolean {
+        if (t.isPerson) return true
+        if (t.vpa != null || t.utr == null || t.source == Source.MANUAL || t.source == Source.EMI) return false
+        if (t.instrument != Instrument.ACCOUNT) return false
+        if (t.category in CategoryStore.builtIn && t.category !in sentTo) return false
+        val name = clean(t.merchant)
+        return isNamed(name) && !isStandIn(name) && nameRx.matches(name) && name.split(' ').size <= 4 &&
+            !notSomeone.containsMatchIn(name) && Categorizer.keywordCategory(name) == "Other"
+    }
 
     /** "Unknown" and unnamed cash stand for no one in particular. */
     fun isNamed(merchant: String) =
