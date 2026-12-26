@@ -44,4 +44,13 @@ class PeopleTest {
         val b = a.copy(merchant = "ravikumar@okaxis", vpa = "ravikumar@okaxis", isPerson = true)
         assertEquals(1, Payee.top(listOf(a, b), emptyMap(), Int.MAX_VALUE).size)
     }
+
+    @Test fun aPayeeIsShownAsItIsUsuallyFiled() {
+        val t = read(icici("RAVI KUMAR"))
+        fun filed(vararg f: Pair<String, String?>) = Payee.usualFiling(f.map { t.copy(category = it.first, subCategory = it.second) })
+        assertEquals("Investments" to "Stocks", filed("Investments" to "Stocks", "Investments" to "Stocks", "Other" to null))
+        assertEquals("Shopping" to null, filed("Shopping" to "Clothes", "Shopping" to null, "Shopping" to null))
+        assertEquals("Food" to null, filed("Other" to null, "Food" to null))
+        assertEquals("Other" to null, filed("Other" to null, "Other" to null, "Food" to "Tea"))
+    }
 }

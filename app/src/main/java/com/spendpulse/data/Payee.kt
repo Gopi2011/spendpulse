@@ -87,6 +87,18 @@ object Payee {
         }
     }
 
+    /**
+     * How a payee is usually filed: the category most of these payments carry, and the sub-category
+     * when at least half of those share one. Being filed at all beats "Other" only on a tie.
+     */
+    fun usualFiling(list: List<Txn>): Pair<String, String?> {
+        val byCategory = list.groupBy { it.category }
+        val (category, filed) = byCategory.entries
+            .maxWithOrNull(compareBy({ it.value.size }, { it.key != "Other" })) ?: return "Other" to null
+        val sub = filed.mapNotNull { it.subCategory }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+        return category to sub?.takeIf { it.value * 2 >= filed.size }?.key
+    }
+
     /** The name the user gave this payee, under whichever spelling it was saved. */
     fun label(t: Txn, names: Map<String, String>): String? {
         names[t.vpa ?: t.merchant.lowercase()]?.let { return it }

@@ -459,6 +459,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     append(r.alreadyKnown)
                     append(" already tracked")
                 }
+                if (r.named > 0) {
+                    append("; found the name for ")
+                    append(r.named)
+                }
                 append(".")
             }
         )

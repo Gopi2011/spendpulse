@@ -307,6 +307,21 @@ object TxnParser {
         return name.substring(0, 1).uppercase() + name.substring(1)
     }
 
+    /** How a payment known only by its UPI ID is shown: a shop's reads as a name, a person's stays whole. */
+    fun handleName(vpa: String): String = titleIfLower(prettyHandle(vpa, StatementPayees.isPhone(vpa)))
+
+    /**
+     * A UPI app's notification: the title, the short line under it, and the longer text seen when it
+     * is pulled open. The long text is used only to put a name to a payment the short one describes.
+     */
+    fun parseNotification(title: String?, text: String?, long: String?): ParsedTxn? {
+        val short = parse(listOfNotNull(title, text).joinToString(". ")) ?: return null
+        if (long.isNullOrBlank() || long == text || !com.spendpulse.data.Payee.isStandIn(short.merchant)) return short
+        val full = parse(listOfNotNull(title, long).joinToString(". ")) ?: return short
+        val same = full.amountPaise == short.amountPaise && full.isDebit == short.isDebit
+        return if (same && !com.spendpulse.data.Payee.isStandIn(full.merchant)) full else short
+    }
+
     private fun prettyHandle(name: String, handleIsPhone: Boolean): String {
         if (!name.contains('@') || handleIsPhone) return name
         val local = name.substringBefore('@').trim('.', '_', '-')

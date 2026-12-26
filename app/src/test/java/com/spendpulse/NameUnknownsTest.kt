@@ -1,6 +1,7 @@
 package com.spendpulse
 
 import com.spendpulse.data.*
+import com.spendpulse.parser.StatementCsv
 import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -35,6 +36,7 @@ class NameUnknownsTest {
                     vpa = a[4] as String?, isPerson = a[5] as Boolean, merchant = a[6] as String
                 )
             }
+            "fillUtr" -> change(a[0]) { it.copy(utr = a[1] as String?) }
             "setExcluded", "setNote" -> Unit
             else -> error(m.name)
         }
@@ -119,5 +121,43 @@ class NameUnknownsTest {
         repo.ingest(p, Source.SMS, at)
         repo.ingest(p, Source.SMS, at + 60_000)
         assertEquals(2, rows.size)
+    }
+
+    private val day = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date(at))
+    private fun statement(vararg narrations: String) = StatementCsv.parse(
+        "Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.\n" + narrations.joinToString("\n") { "$day,$it,347.20," }
+    )
+
+    /** The bank's SMS gave the UPI number and no name; its statement has both. */
+    @Test fun aStatementNamesAnUnknownPayment() = runBlocking {
+        saved(utr = "672673528969")
+        val r = repo.importStatement(statement("UPI-RAVI KUMAR-RAVI@YBL-YESB0000001-672673528969-PAID,0000672673528969"))
+        assertEquals(listOf(0, 1, 1), listOf(r.added, r.alreadyKnown, r.named))
+        assertEquals("RAVI KUMAR", rows.single().merchant)
+        // Reading the same statement again changes nothing.
+        assertEquals(0, repo.importStatement(statement("UPI-RAVI KUMAR-RAVI@YBL-YESB0000001-672673528969-PAID,0000672673528969")).named)
+    }
+
+    @Test fun aStatementNamesAShopAndFilesIt() = runBlocking {
+        saved()
+        assertEquals(1, repo.importStatement(statement("UPI/DR/672673528969/DMART/HDFC/dmart@hdfcbank/bill,")).named)
+        assertEquals("DMART" to "Groceries", rows.single().let { it.merchant to it.category })
+        assertEquals("672673528969", rows.single().utr)
+    }
+
+    @Test fun aNameAlreadyThereIsKept() = runBlocking {
+        saved("Milk man", utr = "672673528969")
+        assertEquals(0, repo.importStatement(statement("UPI-RAVI KUMAR-RAVI@YBL-YESB0000001-672673528969-PAID,")).named)
+        assertEquals("Milk man", rows.single().merchant)
+    }
+
+    /** Two payments of one amount that day and no shared number: either name could be wrong. */
+    @Test fun aStatementDoesNotGuessBetweenTwo() = runBlocking {
+        saved(); saved()
+        repeat(2) {
+            val r = repo.importStatement(statement("UPI-RAVI KUMAR-RAVI@YBL-YESB0000001-672673528969-PAID,", "UPI-DMART-DMART@YBL-YESB0000001-672673528970-PAID,"))
+            assertEquals(listOf(0, 0), listOf(r.added, r.named))
+        }
+        assertEquals(listOf("Unknown", "Unknown"), rows.map { it.merchant })
     }
 }

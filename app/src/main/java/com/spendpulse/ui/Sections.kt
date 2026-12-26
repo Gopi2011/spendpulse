@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -185,6 +186,7 @@ fun TopMerchants(txns: List<Txn>, onOpen: (Long) -> Unit) {
     if (groups.isEmpty()) return
     val items = groups.map { (name, list) -> name to list.sumOf { it.amountPaise } }
     val spent = groups.map { it.second }
+    val filing = remember(groups) { groups.map { com.spendpulse.data.Payee.usualFiling(it.second) } }
     var selected by remember(items) { mutableIntStateOf(0) }
     var picked by remember(items) { mutableStateOf(false) }
     // One round, then it rests on the biggest so the figures can be read.
@@ -242,7 +244,7 @@ fun TopMerchants(txns: List<Txn>, onOpen: (Long) -> Unit) {
                         .clickable(onClickLabel = merchant) { choose(i) },
                     contentAlignment = Alignment.Center
                 ) {
-                    ArtView(artFor(spent.getOrNull(i)?.firstOrNull()?.category.orEmpty()), Modifier.size(size * .62f), float = false)
+                    filing.getOrNull(i)?.let { (category, sub) -> FilingMark(category, sub, size * .62f) }
                 }
             }
         }
@@ -251,8 +253,11 @@ fun TopMerchants(txns: List<Txn>, onOpen: (Long) -> Unit) {
             val back by animateColorAsState(if (on) tones[i % tones.size].color else Color.Transparent, label = "row")
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(back)
-                    .clickable { choose(i) }.padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clickable { choose(i) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                filing.getOrNull(i)?.let { (category, sub) -> FilingMark(category, sub, 28.dp) }
+                Spacer(Modifier.width(10.dp))
                 Text(
                     "${i + 1}. $name", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
@@ -263,6 +268,21 @@ fun TopMerchants(txns: List<Txn>, onOpen: (Long) -> Unit) {
     }
     shown?.let { (name, ids) ->
         MerchantPayments(name, txns.filter { it.id in ids }.sortedByDescending { it.timestamp }, onOpen) { shown = null }
+    }
+}
+
+/** The sub-category's icon where there is one, else the category's. Only an unfiled payee keeps the receipt. */
+@Composable
+private fun FilingMark(category: String, sub: String?, size: Dp) {
+    val info = categoryInfo(category)
+    val match = info.subs.firstOrNull { it.name == sub }
+    when {
+        match != null -> SubMark(category, match, size)
+        // Many categories have no picture of their own; their icon says more than a receipt.
+        category != "Other" && artFor(category) == Art.RECEIPT -> Box(
+            Modifier.size(size).clip(CircleShape).background(Color(info.color)), contentAlignment = Alignment.Center
+        ) { Icon(info.icon, category, Modifier.size(size * .56f), tint = Color.White) }
+        else -> ArtView(artFor(category), Modifier.size(size), float = false)
     }
 }
 

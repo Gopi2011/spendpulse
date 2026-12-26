@@ -8,7 +8,9 @@ data class StatementRow(
     val description: String,
     val amountPaise: Long,
     val isDebit: Boolean,
-    val reference: String?
+    val reference: String?,
+    /** Who the row plainly says was paid, when it does. */
+    val payee: StatementPayee? = null
 )
 
 /**
@@ -155,12 +157,14 @@ object StatementCsv {
             }
 
             val desc = c.getOrNull(iDesc)?.takeIf { it.isNotBlank() } ?: "Statement entry"
-            // Statements pad the cheque-number column with zeros; that is not a reference.
+            // Statements pad the cheque-number column with zeros; that is not a reference. A UPI
+            // number padded to sixteen digits is, once it is back to the twelve the bank's SMS gave.
             val refCell = c.getOrNull(iRef)?.trim()?.trim('"')
                 ?.takeIf { it.length >= 4 && it != "-" && !it.all { ch -> ch == '0' } }
-            val ref = refCell ?: Regex("""\b(\d{12})\b""").find(desc)?.groupValues?.get(1)
+            val inText = Regex("""(?<!\d)(\d{12})(?!\d)""").find(desc)?.groupValues?.get(1)
+            val ref = refCell?.trimStart('0')?.takeIf { it.length == 12 && it.all(Char::isDigit) } ?: inText ?: refCell
 
-            out.add(StatementRow(ts, tidy(desc), amount, isDebit, ref))
+            out.add(StatementRow(ts, tidy(desc), amount, isDebit, ref, StatementPayees.of(desc)))
         }
         return out
     }

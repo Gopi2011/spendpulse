@@ -86,7 +86,7 @@ object StatementPdf {
             if (amount == 0L) continue
             if (debit == null) { unsure++; continue }
             val ref = Regex("""\b(\d{12})\b""").find(l.text)?.groupValues?.get(1)
-            rows.add(StatementRow(l.time, StatementCsv.tidy(l.text).ifBlank { "Statement entry" }, amount, debit, ref))
+            rows.add(StatementRow(l.time, StatementCsv.tidy(l.text).ifBlank { "Statement entry" }, amount, debit, ref, StatementPayees.of(l.text)))
         }
         return PdfStatement(rows, unsure)
     }

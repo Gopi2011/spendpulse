@@ -3,7 +3,9 @@ package com.spendpulse.data
 import kotlinx.coroutines.flow.first
 import com.spendpulse.parser.Categorizer
 import com.spendpulse.parser.ParsedTxn
+import com.spendpulse.parser.StatementPayees
 import com.spendpulse.parser.StatementRow
+import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
@@ -40,7 +42,7 @@ class TxnRepository(
         const val CARD_WINDOW_MS = 60L * 24 * 60 * 60 * 1000
     }
 
-    data class ImportResult(val added: Int, val alreadyKnown: Int, val unreadable: Int)
+    data class ImportResult(val added: Int, val alreadyKnown: Int, val unreadable: Int, val named: Int = 0)
 
     /** Commute and Travel meant the same thing to people, so what was filed as Commute is now Travel. */
     suspend fun mergeCommuteIntoTravel() {
@@ -194,36 +196,70 @@ class TxnRepository(
     suspend fun importStatement(rows: List<StatementRow>): ImportResult = ingestLock.withLock {
         var added = 0
         var known = 0
+        var named = 0
         // One saved payment can answer for one row only: two identical rows are two payments.
         val used = mutableSetOf<Long>()
         for (r in rows) {
-            val match = r.reference?.let { dao.byUtr(it, r.isDebit) }
-                ?: dao.candidates(
-                    r.amountPaise, r.isDebit,
-                    r.timestamp - STATEMENT_WINDOW_MS, r.timestamp + STATEMENT_WINDOW_MS
-                ).filter { it.id !in used && (it.utr == null || r.reference == null || it.utr == r.reference) }
-                    .minByOrNull { kotlin.math.abs(it.timestamp - r.timestamp) }
+            val byRef = r.reference?.let { dao.byUtr(it, r.isDebit) }
+            val near = if (byRef != null) emptyList() else dao.candidates(
+                r.amountPaise, r.isDebit,
+                r.timestamp - STATEMENT_WINDOW_MS, r.timestamp + STATEMENT_WINDOW_MS
+            ).filter { it.id !in used && (it.utr == null || r.reference == null || it.utr == r.reference) }
+            val match = byRef ?: near.minByOrNull { kotlin.math.abs(it.timestamp - r.timestamp) }
             if (match != null) {
                 used.add(match.id)
-                // The statement often knows the reference when the SMS did not.
-                if (match.utr == null && r.reference != null) dao.fillUtr(match.id, r.reference)
+                // The statement often knows the reference, and whom it went to, when the SMS did not.
+                // Without a shared reference it must be the only payment of that amount around
+                // then, on both sides, or what is written here could be another payment's.
+                val sure = byRef != null || near.size == 1 && rows.count {
+                    it.amountPaise == r.amountPaise && it.isDebit == r.isDebit &&
+                        kotlin.math.abs(it.timestamp - r.timestamp) <= 2 * STATEMENT_WINDOW_MS
+                } == 1
+                if (sure) {
+                    if (match.utr == null && r.reference != null) dao.fillUtr(match.id, r.reference)
+                    if (nameFromStatement(match, r)) named++
+                }
                 known++
                 continue
             }
-            val category = chooseCategory(r.description, null)
+            val name = r.payee?.name ?: r.description
+            val category = chooseCategory(name, null)
             used.add(
                 dao.insert(
                     Txn(
-                        amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = r.description,
+                        amountPaise = r.amountPaise, isDebit = r.isDebit, merchant = name,
                         utr = r.reference, timestamp = r.timestamp,
-                        category = category, subCategory = chooseSub(r.description, null, category),
+                        category = category, subCategory = chooseSub(name, null, category),
                         source = Source.IMPORT
                     )
                 )
             )
             added++
         }
-        ImportResult(added, known, 0)
+        ImportResult(added, known, 0, named)
+    }
+
+    /** Puts the statement's payee on a payment still without one. Nothing that has a name is touched. */
+    private suspend fun nameFromStatement(t: Txn, r: StatementRow): Boolean {
+        val payee = r.payee ?: return false
+        if (t.source == Source.MANUAL || t.source == Source.EMI) return false
+        if (!unnamed(t) && !t.merchant.startsWith(Payee.ACCOUNT_PREFIX)) return false
+        val name = payee.name ?: payee.vpa?.let { TxnParser.handleName(it) } ?: return false
+        if (name.trim().lowercase() in junkNames || name.equals(t.merchant, ignoreCase = true)) return false
+        // The UPI ID says little next to a name, but is all there is to group by without one.
+        val vpa = t.vpa ?: payee.vpa.takeIf { payee.name == null }
+        giveName(t, name, vpa, t.isPerson || t.vpa == null && vpa != null && StatementPayees.isPhone(vpa))
+        return true
+    }
+
+    /** Names a payment, and files it as that payee is usually filed unless the user already has. */
+    private suspend fun giveName(t: Txn, name: String, vpa: String?, person: Boolean) {
+        dao.repairParsed(t.id, t.account, t.bank, t.instrument, vpa, person, name)
+        if (t.category != "Other" || t.subCategory != null) return
+        val category = chooseCategory(name, vpa)
+        if (category == "Other") return
+        dao.setCategory(t.id, category)
+        chooseSub(name, vpa, category)?.let { dao.setSubCategory(t.id, it) }
     }
 
     /**
@@ -364,7 +400,7 @@ class TxnRepository(
     private val junkNames = setOf(
         "unknown", "block", "rs", "inr", "dispute", "debited", "credited", "us if not done by you",
         "report", "call", "sms", "fraud", "help", "customer", "amount", "account",
-        "ist", "rrn", "ach", "inf", "nfs", "nfscash", "wdl"
+        "ist", "rrn", "ach", "inf", "inft", "nfs", "nfscash", "wdl"
     )
 
     /**
@@ -404,14 +440,7 @@ class TxnRepository(
                 .singleOrNull()
         if (t == null || !unnamed(t)) return@withLock false
         if (t.source == Source.MANUAL || t.source == Source.EMI) return@withLock false
-        dao.repairParsed(t.id, t.account, t.bank, t.instrument, t.vpa ?: p.vpa, t.isPerson || p.isPerson, p.merchant)
-        if (t.category == "Other" && t.subCategory == null) {
-            val category = chooseCategory(p.merchant, t.vpa ?: p.vpa)
-            if (category != "Other") {
-                dao.setCategory(t.id, category)
-                chooseSub(p.merchant, t.vpa ?: p.vpa, category)?.let { dao.setSubCategory(t.id, it) }
-            }
-        }
+        giveName(t, p.merchant, t.vpa ?: p.vpa, t.isPerson || p.isPerson)
         true
     }
 

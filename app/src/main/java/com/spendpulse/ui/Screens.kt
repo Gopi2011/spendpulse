@@ -879,7 +879,7 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                     StatementImport(vm) { importMsg = it }
                     Text(
                         "From 1 January 2027 banks stop texting for UPI payments of \u20B9500 and under, " +
-                            "so a monthly statement import keeps the small ones in.",
+                            "so a monthly statement import keeps the small ones in. It also finds names for payments saved as Unknown.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

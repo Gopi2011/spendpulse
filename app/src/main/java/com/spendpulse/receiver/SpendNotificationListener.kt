@@ -37,7 +37,11 @@ class SpendNotificationListener : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_TEXT)
         ).joinToString(". ")
         if (!TxnParser.readsNotification(sbn.packageName, text)) return
-        val parsed = TxnParser.parse(text)
+        val parsed = TxnParser.parseNotification(
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+        )
         if (parsed == null) {
             TxnParser.skipped(text)?.let {
                 ReviewInbox.load(applicationContext)
