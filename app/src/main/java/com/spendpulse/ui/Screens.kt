@@ -188,7 +188,7 @@ private fun AppRootBody(vm: MainViewModel, lock: AppLock, activity: FragmentActi
                         }
                         else -> CategoriesScreen(vm, { activity.onBackPressedDispatcher.onBackPressed() }) { name ->
                             // Show what is filed there, across all months.
-                            vm.query.value = name; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; tab = 2
+                            vm.showOnly(name, TxnFilter.ALL, everyMonth = true); tab = 2
                         }
                     }
                 }
@@ -387,7 +387,7 @@ fun RecurringCard(vm: MainViewModel, onOpen: () -> Unit) {
     val subs by vm.recurring.collectAsStateWithLifecycle()
     RepeatsCard(subs) {
         // Show this merchant's payments in Activity, across all months.
-        vm.query.value = it.merchant; vm.filter.value = TxnFilter.ALL; vm.allTime.value = true; onOpen()
+        vm.showOnly(it.merchant, TxnFilter.ALL, everyMonth = true); onOpen()
     }
 }
 
@@ -459,6 +459,9 @@ fun NoteNudge(d: Dashboard, vm: MainViewModel) {
 fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: () -> Unit) {
     val subs by vm.recurring.collectAsStateWithLifecycle()
     var note by remember(t.id) { mutableStateOf(t.note) }
+    val firstNote = remember(t.id) { t.note }
+    // Only a note that was typed here: the app may have written one of its own since this opened.
+    fun saveNote() { if (note != firstNote) vm.setNote(t, note) }
     var personName by remember(t.id) { mutableStateOf("") }
     var emiOpen by remember(t.id) { mutableStateOf(false) }
     var confirmDelete by remember(t.id) { mutableStateOf(false) }
@@ -473,7 +476,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
         else vm.file(t, category, sub, Reach.ONE) { undo = it }
     }
 
-    ModalBottomSheet(onDismissRequest = { vm.setNote(t, note); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = { saveNote(); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             PastelCard(pastelFor(t.category), Modifier.fillMaxWidth().enter()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -655,7 +658,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 OutlinedButton({ vm.toggleExcluded(t) }, Modifier.weight(1f), shape = CircleShape) {
                     Text(if (t.excluded) "Count it again" else "Leave out")
                 }
-                Button({ vm.setNote(t, note); onDismiss() }, Modifier.weight(1f), shape = CircleShape) { Text("Done") }
+                Button({ saveNote(); onDismiss() }, Modifier.weight(1f), shape = CircleShape) { Text("Done") }
             }
             // An EMI instalment is managed from its plan, so it is not edited on its own.
             if (t.source != com.spendpulse.data.Source.EMI) TextButton({ editOpen = true }, Modifier.fillMaxWidth()) {
@@ -1038,7 +1041,8 @@ fun AddCashDialog(
     }
 
     if (picking) {
-        val picker = rememberDatePickerState(initialSelectedDateMillis = at)
+        // The picker works in UTC, so shift by the offset or an early-morning entry shows the day before.
+        val picker = rememberDatePickerState(initialSelectedDateMillis = at + java.util.TimeZone.getDefault().getOffset(at))
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {

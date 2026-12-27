@@ -46,10 +46,11 @@ object BudgetAlerts {
             com.spendpulse.data.MonthCycle.load(ctx)
             com.spendpulse.data.MoneyPlan.load(ctx)
             com.spendpulse.data.MonthCycle.followSalary(ctx, db.dao().allOnce(), com.spendpulse.data.MoneyPlan.plan.value.incomePaise)
-            val monthStart = com.spendpulse.data.MonthCycle.range(0).first
+            val (monthStart, monthEnd) = com.spendpulse.data.MonthCycle.range(0)
 
             val spent = db.dao().allOnce()
-                .filter { it.isDebit && !it.excluded && it.timestamp >= monthStart }
+                // Instalments of an EMI are already saved for the months ahead, so the month's end matters too.
+                .filter { it.isDebit && !it.excluded && it.timestamp in monthStart until monthEnd }
             val total = spent.sumOf { it.amountPaise }
             val byCategory = spent.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountPaise } }
 

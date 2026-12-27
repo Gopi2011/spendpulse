@@ -322,7 +322,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         clearCard(); clearDay()
     }
 
-    fun showPerson(p: PersonSpend) { query.value = p.name; filter.value = TxnFilter.SPENT }
+    fun showPerson(p: PersonSpend) = showOnly(p.name, TxnFilter.SPENT)
+
+    /** Fills Activity's search. A card or day picked earlier would hide what is being asked for. */
+    fun showOnly(text: String, kind: TxnFilter = filter.value, everyMonth: Boolean = allTime.value) {
+        clearCard(); clearDay()
+        query.value = text; filter.value = kind; allTime.value = everyMonth
+    }
 
     fun prevMonth() { offset.value -= 1 }
     fun nextMonth() { if (offset.value < 0) offset.value += 1 }

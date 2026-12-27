@@ -481,7 +481,10 @@ class TxnRepository(
     /** "This is my own account": leaves out this payment and every one to or from that payee. */
     suspend fun markOwnAccount(t: Txn) {
         val key = OwnAccounts.keyOf(t)
+        // Those with a note of the user's own cannot be told apart by the note written here.
+        val noted = dao.allOnce().filter { it.note.isNotBlank() && !it.excluded && OwnAccounts.holds(key, it) }
         OwnAccounts.add(key)
+        OwnAccounts.remember(noted.map { it.id })
         dao.excludePayee(key, "Transfer between your own accounts")
     }
 
@@ -489,6 +492,9 @@ class TxnRepository(
         val key = OwnAccounts.keyOf(t)
         OwnAccounts.remove(key)
         dao.includePayee(key, "Transfer between your own accounts")
+        val back = dao.allOnce().filter { it.id == t.id || it.id in OwnAccounts.remembered && OwnAccounts.holds(key, it) }.map { it.id }
+        back.forEach { dao.setExcluded(it, false) }
+        OwnAccounts.forget(back)
     }
 
     suspend fun setNote(t: Txn, note: String) = dao.setNote(t.id, note)

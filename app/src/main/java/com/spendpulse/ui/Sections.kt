@@ -73,7 +73,7 @@ fun BankChargesCard(vm: MainViewModel, onSeeAll: () -> Unit) {
         .map { (k, l) -> Triple(k, l.size, l.sumOf { it.amountPaise }) }
         .sortedByDescending { it.third }
     val sweep = grow(200)
-    PastelCard(Pastel.PINK, Modifier.fillMaxWidth().enter().pressable { vm.query.value = TxnParser.CHARGE_PREFIX; onSeeAll() }) {
+    PastelCard(Pastel.PINK, Modifier.fillMaxWidth().enter().pressable { vm.showOnly(TxnParser.CHARGE_PREFIX); onSeeAll() }) {
         Text("Taken by your bank this year", style = MaterialTheme.typography.titleSmall)
         Text(rupees2(total), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
         Text("in fees and penalties, not things you bought", style = MaterialTheme.typography.bodySmall)

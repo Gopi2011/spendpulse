@@ -45,8 +45,12 @@ class WrongTotalsTest {
         override suspend fun setSplit(id: Long, amount: Long, original: Long?, ways: Int) =
             edit(id) { it.copy(amountPaise = amount, originalPaise = original, splitWays = ways) }
         override suspend fun fillUtr(id: Long, utr: String) {}
-        override suspend fun excludePayee(key: String, note: String) {}
-        override suspend fun includePayee(key: String, note: String) {}
+        private fun edit(match: (Txn) -> Boolean, f: (Txn) -> Txn) = rows.replaceAll { if (match(it)) f(it) else it }
+        private fun isPayee(t: Txn, key: String) = t.vpa.equals(key, true) || t.merchant.equals(key, true)
+        override suspend fun excludePayee(key: String, note: String) =
+            edit({ isPayee(it, key) }) { it.copy(excluded = true, note = it.note.ifEmpty { note }) }
+        override suspend fun includePayee(key: String, note: String) =
+            edit({ it.note == note && isPayee(it, key) }) { it.copy(excluded = false, note = "") }
     }
 
     private val rules = object : RuleDao {
@@ -177,5 +181,19 @@ class WrongTotalsTest {
         // A new payment of the same amount the next day is still recorded.
         ingest(sms, atSec = 86_400)
         assertEquals(1, dao.rows.size)
+    }
+
+    @Test fun undoingAnOwnAccountCountsEveryPaymentAgain() = runBlocking<Unit> {
+        for (i in 1..4) ingest("Rs.${i}00 debited from a/c XX4821 to VPA myself@okaxis UPI Ref 11111111111$i", atSec = i * 1000L)
+        repo.setNote(dao.rows[1], "for the trip")
+        repo.toggleExcluded(dao.rows[2])
+        repo.setNote(dao.rows[2], "not mine")
+        repo.markOwnAccount(dao.rows[0])
+        assertEquals(0, spent())
+        repo.setNote(dao.rows[0], "")
+        repo.unmarkOwnAccount(dao.rows[0])
+        // The one left out by hand before stays out.
+        assertEquals(listOf(false, false, true, false), dao.rows.map { it.excluded })
+        assertEquals("for the trip", dao.rows[1].note)
     }
 }

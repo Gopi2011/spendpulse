@@ -1,5 +1,6 @@
 package com.spendpulse.data
 
+import com.spendpulse.parser.CardBill
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -20,13 +21,43 @@ data class Due(
     val autoRenew: Boolean = true,
     val cancelled: Boolean = false,
     val cancelSoon: Boolean = false,
-    val fromPurchase: Boolean = false  // split from a purchase: the ledger already counts it
+    val fromPurchase: Boolean = false, // split from a purchase: the ledger already counts it
+    val onCard: Boolean = false,       // charged to a card, so paying the card's bill pays it
+    val card4: String? = null,         // that card's last four digits
+    val since: LocalDate? = null       // the day of the purchase: no earlier bill can hold it
 )
 
 /** A payment seen in the ledger that may settle a due. */
 data class Pay(val id: Long, val paise: Long, val date: LocalDate, val text: String, val bank: String?)
 
-data class Period(val index: Int, val date: LocalDate, val key: String, val paid: Boolean, val pay: Pay?)
+data class Period(val index: Int, val date: LocalDate, val key: String, val paid: Boolean, val pay: Pay?, val bill: CardBill? = null)
+
+/**
+ * The card bills that were paid. One bill holds the instalments of every EMI on that card, so each
+ * takes its share until the amount paid runs out; and one bill settles one month of an EMI.
+ */
+class BillPool(private val bills: List<CardBill>) {
+    private val left = bills.map { it.paise }.toLongArray()
+    private val taken = mutableSetOf<Pair<Int, String>>()
+
+    fun settle(due: Due, date: LocalDate): CardBill? {
+        if (!due.onCard || due.bank == null) return null
+        val i = bills.indices.filter { i ->
+            val b = bills[i]
+            left[i] >= due.paise && (i to due.id) !in taken && sameBank(b.bank, due.bank) &&
+                (b.last4 == null || due.card4 == null || b.last4 == due.card4) &&
+                (due.since == null || !b.date.isBefore(due.since)) &&
+                // A bill comes some three weeks before its due date.
+                !b.date.isBefore(date.minusDays(20)) && !b.date.isAfter(date.plusDays(25))
+        }.minByOrNull { kotlin.math.abs(bills[it].date.toEpochDay() - date.toEpochDay()) } ?: return null
+        left[i] -= due.paise
+        taken.add(i to due.id)
+        return bills[i]
+    }
+
+    /** "SBI" and "SBI Card" are one bank. */
+    private fun sameBank(a: String, b: String) = a.startsWith(b, ignoreCase = true) || b.startsWith(a, ignoreCase = true)
+}
 
 enum class DueStatus { OVERDUE, EXPIRED, PENDING, PAID, LATER, DONE, CANCELLED }
 
@@ -56,9 +87,9 @@ object DueMath {
     /**
      * Every instalment or renewal up to a little past today. [overrides] holds what the person
      * said by hand and always wins over what the ledger suggests. [used] stops one payment from
-     * settling two dues.
+     * settling two dues. An EMI on a card is also settled by a payment of that card's bill.
      */
-    fun periods(due: Due, pays: List<Pay>, overrides: Map<String, Boolean>, today: LocalDate, used: MutableSet<Long>): List<Period> {
+    fun periods(due: Due, pays: List<Pay>, overrides: Map<String, Boolean>, today: LocalDate, used: MutableSet<Long>, bills: BillPool = BillPool(emptyList())): List<Period> {
         val out = mutableListOf<Period>()
         var k = 0
         while (k < 600) {
@@ -73,7 +104,9 @@ object DueMath {
                         !it.date.isBefore(date.minusDays(10)) && !it.date.isAfter(date.plusDays(20))
                 }.minByOrNull { kotlin.math.abs(it.date.toEpochDay() - date.toEpochDay()) }
             if (pay != null) used.add(pay.id)
-            out.add(Period(k, date, key, said ?: (pay != null || month < due.trackFrom), pay))
+            val bill = if (pay != null || said == false || month < due.trackFrom || date.isAfter(today.plusDays(10))) null
+                else bills.settle(due, date)
+            out.add(Period(k, date, key, said ?: (pay != null || bill != null || month < due.trackFrom), pay, bill))
             // An open-ended due stops once it is safely in the future.
             if (due.count == 0 && date.isAfter(today.plusDays(45))) break
             k++

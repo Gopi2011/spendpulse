@@ -431,7 +431,13 @@ private fun DueSheet(item: DueItem, vm: MainViewModel, today: LocalDate, onDismi
             if (due.day > 0 && !due.cancelled) Detail("Reminders", "3 days and 1 day before")
             Spacer(Modifier.height(10.dp))
 
-            if (open != null && !due.cancelled && DueMath.monthIndex(open.date) <= DueMath.monthIndex(today) + 1) {
+            // This month's EMI went with the card bill: closed, with nothing left to mark until the next one.
+            val billed = item.period.bill?.takeIf { item.status == DueStatus.PAID || item.status == DueStatus.DONE }
+            if (billed != null) Text(
+                "\u2713 Paid with your ${billed.bank} card bill on ${billed.date.format(fullDay)}",
+                Modifier.padding(bottom = 6.dp), fontWeight = FontWeight.Medium
+            )
+            if (billed == null && open != null && !due.cancelled && DueMath.monthIndex(open.date) <= DueMath.monthIndex(today) + 1) {
                 Button(onClick = { DueStore.setPaid(open.key, true) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Mark ${open.date.format(monthName)} paid")
                 }

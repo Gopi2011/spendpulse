@@ -465,7 +465,9 @@ object TxnParser {
         """credit\s*card\b[^.]{0,30}?\b(?:bill|payment)\b|\btowards\b[^.]{0,40}?\bcredit\s*card|""" +
             """\bcc\s*(?:bill|payment)\b|\bcard\s*bill\s*payment\b|""" +
             """\bcred\.club@|""" +
-            """\bpayment\b[^.]{0,50}?\b(?:received|credited)\b[^.]{0,30}?\bcredit\s*card""",
+            // The dot in "Rs 25,000.00" does not end the sentence.
+            """\bpayment\b(?:[^.]|\.(?=\d)){0,50}?\b(?:received|credited)\b[^.]{0,30}?\bcredit\s*card|""" +
+            """\bpayment\b(?:[^.]|\.(?=\d)){0,60}?\bcredit\s*card\b(?:[^.]|(?<=no)\.){0,30}?\breceived\b""",
         RegexOption.IGNORE_CASE
     )
     /** A purchase made with the card is never the paying off of it. */

@@ -9,9 +9,11 @@ import com.spendpulse.data.DueStore
 import com.spendpulse.data.EmiFetcher
 import com.spendpulse.data.ReviewInbox
 import com.spendpulse.data.Source
+import com.spendpulse.parser.CardBillParser
 import com.spendpulse.parser.EmiAlertParser
 import com.spendpulse.parser.SubAlertParser
 import com.spendpulse.parser.TxnParser
+import com.spendpulse.work.DuesWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,10 +51,18 @@ class SmsReceiver : BroadcastReceiver() {
             return
         }
 
+        val billPaid = CardBillParser.parse(body, sender, LocalDate.now())?.let {
+            DueStore.load(context)
+            DueStore.addBill(it)
+        } ?: false
+
         val pending = goAsync()
         val repo = (context.applicationContext as SpendApp).repo
         CoroutineScope(Dispatchers.IO).launch {
-            try { repo.ingest(parsed, Source.SMS) } finally { pending.finish() }
+            try {
+                repo.ingest(parsed, Source.SMS)
+                if (billPaid) DuesWorker.clearPaid(context)
+            } finally { pending.finish() }
         }
     }
 }

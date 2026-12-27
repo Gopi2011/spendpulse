@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
+import com.spendpulse.parser.CardBillParser
 import com.spendpulse.parser.EmiAlert
 import com.spendpulse.parser.EmiAlertParser
 import com.spendpulse.parser.SubAlert
@@ -16,12 +17,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Turns EMI and subscription messages into entries on the Upcoming screen. */
+/** Turns EMI and subscription messages into entries on the Upcoming screen, and paid card bills into paid EMIs. */
 object EmiFetcher {
     /** Safe to run on every launch: an EMI is added once, and a removed one stays removed. */
     suspend fun scan(ctx: Context) = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return@withContext
         DueStore.load(ctx)
+        var newBill = false
         val since = System.currentTimeMillis() - 90L * 86_400_000L
         ctx.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -33,12 +35,13 @@ object EmiFetcher {
                 val body = c.getString(1) ?: continue
                 if (!TxnParser.isBankSender(sender)) continue
                 val received = Instant.ofEpochMilli(c.getLong(2)).atZone(ZoneId.systemDefault()).toLocalDate()
+                CardBillParser.parse(body, sender, received)?.let { if (DueStore.addBill(it)) newBill = true }
                 val emi = EmiAlertParser.parse(body, sender)
                 if (emi != null) add(emi, received)
                 else SubAlertParser.parse(body, sender)?.let { add(it, received) }
             }
         }
-        Unit
+        if (newBill) com.spendpulse.work.DuesWorker.clearPaid(ctx)
     }
 
     fun add(alert: SubAlert, received: LocalDate) {

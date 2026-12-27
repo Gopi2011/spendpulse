@@ -139,6 +139,17 @@ class DuesWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         private const val CHANNEL = "dues"
         private const val WORK = "dues-check"
 
+        /** Takes down the reminders of EMIs that a card bill has just paid. */
+        suspend fun clearPaid(ctx: Context) {
+            try {
+                EmiPlan.load(ctx)
+                DueStore.items(DueStore.data.value, EmiPlan.all.value, AppDatabase.get(ctx).dao().allOnce(), LocalDate.now())
+                    .flatMap { it.periods }.filter { it.bill != null && it.paid }
+                    .forEach { NotificationManagerCompat.from(ctx).cancel(it.key.hashCode()) }
+            } catch (_: Exception) {
+            }
+        }
+
         /** Safe to call on every launch: the existing schedule is kept. */
         fun schedule(ctx: Context) {
             try {
