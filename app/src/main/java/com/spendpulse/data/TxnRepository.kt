@@ -8,9 +8,6 @@ import com.spendpulse.parser.StatementRow
 import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class TxnRepository(
     private val dao: TxnDao,
@@ -691,20 +688,4 @@ class TxnRepository(
     suspend fun clearBudget(category: String) = budgetDao.delete(category)
 
     suspend fun allPayments(): List<Txn> = dao.allOnce()
-
-    suspend fun exportCsv(): String {
-        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
-        val sb = StringBuilder("date,merchant,category,type,amount_inr,account,source,excluded,note\n")
-        dao.allOnce().forEach {
-            sb.append(
-                listOf(
-                    fmt.format(Date(it.timestamp)), q(it.merchant), q(it.category),
-                    if (it.isDebit) "debit" else "credit", "%.2f".format(it.amountPaise / 100.0),
-                    it.account ?: "", it.source.name, it.excluded.toString(), q(it.note)
-                ).joinToString(",")
-            ).append('\n')
-        }
-        return sb.toString()
-    }
 }

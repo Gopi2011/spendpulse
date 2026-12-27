@@ -26,23 +26,14 @@ import kotlin.coroutines.suspendCoroutine
  * A build made without google-services.json has no Firebase, and then none of this shows.
  */
 object Account {
-    private const val FILE = "account"
-
     fun available(ctx: Context): Boolean = runCatching { FirebaseApp.getApps(ctx).isNotEmpty() }.getOrDefault(false)
 
     private fun auth(ctx: Context): FirebaseAuth? = if (available(ctx)) FirebaseAuth.getInstance() else null
 
     fun email(ctx: Context): String? = auth(ctx)?.currentUser?.let { it.email ?: it.displayName ?: "Signed in" }
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    /** True until the person signs in or chooses to skip. */
-    fun shouldAsk(ctx: Context): Boolean = available(ctx) && email(ctx) == null && !prefs(ctx).getBoolean("skipped", false)
-
-    fun skip(ctx: Context) { prefs(ctx).edit().putBoolean("skipped", true).apply() }
-
-    /** Brings the sign-in screen back, for someone who skipped it. */
-    fun askAgain(ctx: Context) { prefs(ctx).edit().remove("skipped").apply() }
+    /** The app stays closed until the person signs in. Once signed in, it opens without internet too. */
+    fun shouldAsk(ctx: Context): Boolean = available(ctx) && email(ctx) == null
 
     /** Null on success, otherwise what to tell the person. An empty string: they closed the sheet. */
     suspend fun google(activity: Activity): String? = attempt {
@@ -75,7 +66,6 @@ object Account {
         auth(ctx)?.signOut()
         // So the next Google sign-in asks which account, instead of silently using the last one.
         runCatching { CredentialManager.create(ctx).clearCredentialState(ClearCredentialStateRequest()) }
-        askAgain(ctx)
     }
 
     private suspend fun attempt(block: suspend () -> Unit): String? = try {

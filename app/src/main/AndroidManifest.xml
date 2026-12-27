@@ -73,6 +73,17 @@
             </intent-filter>
         </service>
 
+        <!-- Hands the Excel file to the app chosen in the share list. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Pre-downloads the QR scanner and bill-text models so the first use is instant. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

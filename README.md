@@ -17,7 +17,7 @@ and the lock screen fingerprint breathes. All of it is skipped when the system a
 - Screens: Home dashboard, Activity (search + filters), Budgets, Settings; light and dark themes
 - Budgets per category and overall, with an over-budget banner on Home
 - Saved category rules ("Always categorize X as Y")
-- CSV export via the share sheet, manual cash entry, exclude transfers
+- Excel export, saved or sent via the share sheet, manual cash entry, exclude transfers
 
 ## Automatic tracking
 - First run: reads the last 90 days of bank SMS from the inbox (Settings has "Scan old messages"; safe to repeat,

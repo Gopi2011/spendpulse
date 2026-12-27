@@ -108,8 +108,7 @@ class MainActivity : FragmentActivity() {
                                 3 -> SignInScreen(
                                     this@MainActivity,
                                     // Straight into Home only when no PIN screen comes next.
-                                    onSignedIn = { if (onboarded && !locked) open { askSignIn = false } else askSignIn = false },
-                                    onSkip = { askSignIn = false }
+                                    onSignedIn = { if (onboarded && !locked) open { askSignIn = false } else askSignIn = false }
                                 )
                                 0 -> PinSetupScreen(lock, this@MainActivity, allowSkip = true) { open { onboarded = true; locked = false } }
                                 1 -> LockScreen(lock, this@MainActivity) { open { locked = false } }
@@ -135,13 +134,11 @@ class MainActivity : FragmentActivity() {
         revealing = true
     }
 
-    /** Sign-out, or "Sign in" from Profile: back to the sign-in screen. */
-    fun showSignIn() { askSignIn = true }
-
+    /** Closes the app behind the sign-in screen. */
     fun signOut() {
         lifecycleScope.launch {
             com.spendpulse.auth.Account.signOut(this@MainActivity)
-            showSignIn()
+            askSignIn = true
         }
     }
 

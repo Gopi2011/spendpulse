@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import com.spendpulse.data.CardAccount
+import com.spendpulse.data.ExcelReport
 import com.spendpulse.data.FilingUndo
 import com.spendpulse.data.Reach
 import com.spendpulse.data.SUB_BUDGET
@@ -821,7 +822,6 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
         item { Text("Profile", Modifier.enter(0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold) }
         item { ProfileHeader() }
-        item { AccountRow() }
         item { QuickChoices() }
         item { NoticeSwitches() }
         item { SmsLimitsGroup(vm) }
@@ -919,18 +919,23 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
                         pdfMsg, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp)
                     )
-                    var csvMsg by remember { mutableStateOf("") }
-                    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-                        if (uri != null) vm.exportCsv(uri) { ok ->
-                            csvMsg = if (ok) "CSV saved." else "Could not save the CSV. Please try again."
+                    var excelMsg by remember { mutableStateOf("") }
+                    val saveExcel = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExcelReport.MIME)) { uri ->
+                        if (uri != null) vm.exportExcel(uri) { ok ->
+                            excelMsg = if (ok) "Excel file saved." else "Could not save the Excel file. Please try again."
                         }
                     }
-                    ActionRow("Export transactions (CSV)") {
+                    ActionRow("Save all payments (Excel)") {
                         ExternalTask.starting()
-                        saveCsv.launch("SpendPulse transactions.csv")
+                        saveExcel.launch("SpendPulse payments.xlsx")
                     }
-                    if (csvMsg.isNotBlank()) Text(
-                        csvMsg, style = MaterialTheme.typography.bodySmall,
+                    ActionRow("Share Excel (WhatsApp, email)") {
+                        vm.excelToShare { file ->
+                            excelMsg = if (file != null && shareExcel(ctx, file)) "" else "Could not share the Excel file. Please try again."
+                        }
+                    }
+                    if (excelMsg.isNotBlank()) Text(
+                        excelMsg, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp)
                     )
                     BackupSection()
@@ -1004,6 +1009,22 @@ fun SettingsScreen(lock: AppLock, activity: FragmentActivity, vm: MainViewModel,
             )
         }
     }
+}
+
+/** Opens the phone's share list for the file. False when that could not be done. */
+private fun shareExcel(ctx: android.content.Context, file: java.io.File): Boolean = try {
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+    val send = Intent(Intent.ACTION_SEND).setType(ExcelReport.MIME)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, "SpendPulse payments")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The share list itself needs this to be allowed to show the file.
+    send.clipData = android.content.ClipData.newRawUri(file.name, uri)
+    ExternalTask.starting()
+    ctx.startActivity(Intent.createChooser(send, "Share Excel file"))
+    true
+} catch (_: Exception) {
+    false
 }
 
 @Composable

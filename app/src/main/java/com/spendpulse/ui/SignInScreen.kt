@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -41,10 +40,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The first screen until the person signs in or skips. */
+/** The first screen until the person signs in. There is no way past it: the back button closes the app. */
 @Composable
-fun SignInScreen(activity: Activity, onSignedIn: () -> Unit, onSkip: () -> Unit) {
-    val ctx = LocalContext.current
+fun SignInScreen(activity: Activity, onSignedIn: () -> Unit) {
     val scope = rememberCoroutineScope()
     var email by rememberSaveable { mutableStateOf("") }
     // Not saveable: a password is never written to the saved state.
@@ -79,7 +77,7 @@ fun SignInScreen(activity: Activity, onSignedIn: () -> Unit, onSkip: () -> Unit)
             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary
         )
         Text(
-            if (creating) "Create your account" else "Sign in to continue",
+            if (creating) "Create your account" else "Sign in to use the app",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(20.dp))
@@ -136,9 +134,6 @@ fun SignInScreen(activity: Activity, onSignedIn: () -> Unit, onSkip: () -> Unit)
             Text(if (creating) "Already have an account?" else "Don't have an account?", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { creating = !creating; message = null }) { Text(if (creating) "Sign In" else "Sign Up") }
         }
-        TextButton(onClick = { Account.skip(ctx); onSkip() }, enabled = !busy) {
-            Text("Skip for now", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         Text(
             "Signing in only identifies you. Your payments stay on this phone.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -181,24 +176,6 @@ private fun OrbitLogo(gather: Boolean) {
                 },
                 float = false
             )
-        }
-    }
-}
-
-/** On Profile, for someone who skipped: the way back to sign-in. Signed in, the profile card shows the email. */
-@Composable
-internal fun AccountRow() {
-    val ctx = LocalContext.current
-    if (!Account.available(ctx) || Account.email(ctx) != null) return
-    val activity = ctx.findMainActivity() ?: return
-
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Not signed in", style = MaterialTheme.typography.titleSmall)
-                Text("Sign in with Google or email", style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = { Account.askAgain(ctx); activity.showSignIn() }) { Text("Sign in") }
         }
     }
 }

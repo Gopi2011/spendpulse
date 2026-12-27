@@ -369,15 +369,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun scanOldMessages(days: Int, onDone: (Int) -> Unit) = viewModelScope.launch {
         onDone(SmsImporter.run(getApplication(), repo, System.currentTimeMillis() - days * 86_400_000L))
     }
-    fun exportCsv(uri: android.net.Uri, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+    /** Writes every payment to the place the person picked, as an Excel file. */
+    fun exportExcel(uri: android.net.Uri, onDone: (Boolean) -> Unit) = viewModelScope.launch {
         val app = getApplication<android.app.Application>()
         onDone(withContext(Dispatchers.IO) {
             try {
-                val bytes = repo.exportCsv().toByteArray()
-                app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); true } ?: false
+                app.contentResolver.openOutputStream(uri, "wt")?.use { writeExcel(it); true } ?: false
             } catch (_: Exception) { false }
         })
     }
+
+    /** Makes the Excel file in the app's own cache, ready to be handed to another app. Null if it failed. */
+    fun excelToShare(onDone: (java.io.File?) -> Unit) = viewModelScope.launch {
+        val app = getApplication<android.app.Application>()
+        onDone(withContext(Dispatchers.IO) {
+            try {
+                val folder = java.io.File(app.cacheDir, "shared")
+                folder.deleteRecursively()      // the copy shared last time
+                folder.mkdirs()
+                java.io.File(folder, "SpendPulse payments.xlsx").also { f -> f.outputStream().use { writeExcel(it) } }
+            } catch (_: Exception) { null }
+        })
+    }
+
+    private suspend fun writeExcel(out: java.io.OutputStream) {
+        val names = repo.personLabels.first().associate { it.key to it.name }
+        com.spendpulse.data.ExcelReport.write(out, repo.allPayments(), names)
+    }
+
     fun editEntry(t: Txn, paise: Long, isDebit: Boolean, at: Long) = viewModelScope.launch {
         repo.edit(t, paise, isDebit, at)
         getApplication<SpendApp>().checkBudgets()
