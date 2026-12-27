@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import com.spendpulse.SpendApp
 import com.spendpulse.data.ReviewInbox
 import com.spendpulse.data.Source
+import com.spendpulse.data.TxnRepository
 import com.spendpulse.parser.TxnParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,10 @@ class SpendNotificationListener : NotificationListenerService() {
         // notification, same words, inside a minute: it is the one payment already counted.
         if (postedBefore(sbn.key, text)) return
         val repo = (applicationContext as SpendApp).repo
-        scope.launch { repo.ingest(parsed, Source.NOTIFICATION) }
+        // The notification's own time: `seen` is lost when the app is closed, and the same alert
+        // posted again after that must land on the payment it already made.
+        val at = TxnRepository.alertTime(sbn.notification.`when`, System.currentTimeMillis())
+        scope.launch { repo.ingest(parsed, Source.NOTIFICATION, at) }
     }
 
     private companion object { const val REPOST_MS = 60_000L }

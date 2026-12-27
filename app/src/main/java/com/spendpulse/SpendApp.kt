@@ -74,6 +74,7 @@ class SpendApp : Application() {
         try { com.spendpulse.data.OwnAccounts.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.DeletedTxns.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.ReviewInbox.load(this) } catch (_: Throwable) {}
+        try { com.spendpulse.data.Filing.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.NoticeStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.CategoryStore.load(this) } catch (_: Throwable) {}
         try { com.spendpulse.data.BalanceStore.load(this) } catch (_: Throwable) {}
@@ -96,6 +97,7 @@ class SpendApp : Application() {
             try { kotlinx.coroutines.runBlocking { com.spendpulse.data.SmsImporter.nameUnknowns(this@SpendApp, repo) } } catch (_: Throwable) {}
             try { kotlinx.coroutines.runBlocking { repo.fillFromKnownPayees() } } catch (_: Throwable) {}
             try { kotlinx.coroutines.runBlocking { com.spendpulse.data.SmsImporter.removeLedgerEntries(this@SpendApp, repo) } } catch (_: Throwable) {}
+            joinSavedCopiesOnce()
         }.apply { isDaemon = true }.start()
         // Budgets are checked once a day in the background, so an overrun reaches you
         // without having to open the app.
@@ -106,6 +108,17 @@ class SpendApp : Application() {
             val count = try { AppDatabase.get(this).dao().countBlocking() } catch (_: Throwable) { -1 }
             Telemetry.report(this, count)
         }.apply { isDaemon = true }.start()
+    }
+
+    /** One time: joins payments that earlier versions saved twice, from the SMS and from the UPI app. */
+    private fun joinSavedCopiesOnce() {
+        try {
+            val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("copies_joined", false)) return
+            kotlinx.coroutines.runBlocking { repo.joinSavedCopies(com.spendpulse.data.NotDuplicates.pairs.value) }
+            prefs.edit().putBoolean("copies_joined", true).apply()
+        } catch (_: Throwable) {
+        }
     }
 
     /** Heads-up for every new payment. Amounts are hidden on the lock screen. */

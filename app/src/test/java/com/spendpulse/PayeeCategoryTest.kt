@@ -55,12 +55,14 @@ class PayeeCategoryTest {
         }
     )
 
+    @org.junit.Before fun reset() = Filing.set(Filing.State())
+
     private suspend fun cash(name: String) = repo.addCash(10_000, name)
 
     @Test fun categoryAndSubCoverPastAndFuture() = runBlocking {
         cash("Ravi Stores"); cash("Ravi Stores"); cash("Someone Else")
-        repo.setCategory(rows[0], "Food", true)
-        repo.setSubCategory(rows[0], "Lunch")
+        repo.file(rows[0], "Food", null, Reach.ALL)
+        repo.file(rows[0], rows[0].category, "Lunch", Reach.ALL)
         cash("Ravi Stores")
         assertEquals(listOf("Food", "Food", "Food"), listOf(rows[0], rows[1], rows[3]).map { it.category })
         assertEquals(listOf("Lunch", "Lunch", "Lunch"), listOf(rows[0], rows[1], rows[3]).map { it.subCategory })
@@ -69,9 +71,9 @@ class PayeeCategoryTest {
 
     @Test fun changingCategoryDropsTheOldSub() = runBlocking {
         cash("Ravi Stores"); cash("Ravi Stores")
-        repo.setCategory(rows[0], "Food", true)
-        repo.setSubCategory(rows[0], "Lunch")
-        repo.setCategory(rows[0], "Travel", true)
+        repo.file(rows[0], "Food", null, Reach.ALL)
+        repo.file(rows[0], rows[0].category, "Lunch", Reach.ALL)
+        repo.file(rows[0], "Travel", null, Reach.ALL)
         cash("Ravi Stores")
         assertEquals(setOf("Travel"), rows.map { it.category }.toSet())
         assertEquals(setOf(null), rows.map { it.subCategory }.toSet())
@@ -80,8 +82,8 @@ class PayeeCategoryTest {
     @Test fun unnamedCashIsNotOnePayee() = runBlocking {
         cash(""); cash("")
         val before = rows[1].category
-        repo.setCategory(rows[0], "Food", true)
-        repo.setSubCategory(rows[0], "Lunch")
+        repo.file(rows[0], "Food", null, Reach.ALL)
+        repo.file(rows[0], rows[0].category, "Lunch", Reach.ALL)
         assertEquals(before, rows[1].category)
         assertNull(rows[1].subCategory)
     }
@@ -108,8 +110,8 @@ class PayeeCategoryTest {
 
     @Test fun nextPaymentToAKnownPersonIsAlreadyFiled() = runBlocking {
         alert("Sent Rs.500.00 From HDFC Bank A/C *4821 To RAVI KUMAR On 24/12/26 Ref 412345678901")
-        repo.setCategory(rows[0], "Food", true)
-        repo.setSubCategory(rows[0], "Lunch")
+        repo.file(rows[0], "Food", null, Reach.ALL)
+        repo.file(rows[0], rows[0].category, "Lunch", Reach.ALL)
         alert("Rs.700.00 credited to a/c XX4821 from VPA ravikumar@okaxis (UPI Ref No 412345678903)")
         assertEquals("Food", rows[1].category)
         assertEquals("Lunch", rows[1].subCategory)

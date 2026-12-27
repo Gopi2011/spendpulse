@@ -72,6 +72,56 @@ object Payee {
         return ids(merchantA, vpaA).any { it in ids(merchantB, vpaB) }
     }
 
+    /**
+     * The words of a readable name, or null when there is none: a handle, a number and "Unknown"
+     * prove nothing about who was paid.
+     */
+    private fun words(name: String): Set<String>? {
+        if (isStandIn(name) || name.contains('@') || name.any { it.isDigit() }) return null
+        return name.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 3 }.toSet().ifEmpty { null }
+    }
+
+    /** One word cut short, or one name spelt two ways in English: "manickam" and "manikyam". */
+    private fun alike(a: String, b: String): Boolean {
+        if (a.startsWith(b) || b.startsWith(a)) return true
+        val short = minOf(a.length, b.length)
+        return short >= 5 && a[0] == b[0] && distance(a, b) <= (if (short >= 7) 2 else 1)
+    }
+
+    /** How many letters must be added, dropped or changed to turn [a] into [b]. */
+    private fun distance(a: String, b: String): Int {
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) {
+                next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            row = next
+        }
+        return row[b.length]
+    }
+
+    /** Both sides name a readable payee and share no word. */
+    fun differ(merchantA: String, vpaA: String?, merchantB: String, vpaB: String?): Boolean {
+        if (vpaA != null && vpaB != null) return !vpaA.equals(vpaB, ignoreCase = true)
+        val a = words(merchantA) ?: return false
+        val b = words(merchantB) ?: return false
+        return a.none { x -> b.any { y -> alike(x, y) } }
+    }
+
+    /**
+     * Surely the same payee: one UPI handle, or every word of the shorter name is in the longer.
+     * Sharing "Kumar" is not enough.
+     */
+    fun surelySame(merchantA: String, vpaA: String?, merchantB: String, vpaB: String?): Boolean {
+        if (vpaA != null && vpaB != null) return vpaA.equals(vpaB, ignoreCase = true)
+        val a = words(merchantA) ?: return false
+        val b = words(merchantB) ?: return false
+        val (few, many) = if (a.size <= b.size) a to b else b to a
+        return few.all { x -> many.any { y -> alike(x, y) } }
+    }
+
     /** The [count] payees most money went to, each with its payments, however it was spelled. */
     fun top(txns: List<Txn>, names: Map<String, String>, count: Int = 5): List<Pair<String, List<Txn>>> {
         val groups = mutableListOf<MutableList<Txn>>()

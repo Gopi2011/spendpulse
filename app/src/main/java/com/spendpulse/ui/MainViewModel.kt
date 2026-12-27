@@ -347,8 +347,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(t: Txn) = viewModelScope.launch { repo.delete(t) }
     fun markOwnAccount(t: Txn) = viewModelScope.launch { repo.markOwnAccount(t) }
     fun unmarkOwnAccount(t: Txn) = viewModelScope.launch { repo.unmarkOwnAccount(t) }
-    fun setCategory(t: Txn, c: String, remember: Boolean) = viewModelScope.launch { repo.setCategory(t, c, remember) }
-    fun setSubCategory(t: Txn, sub: String?) = viewModelScope.launch { repo.setSubCategory(t, sub) }
+    fun setCategory(t: Txn, c: String) = viewModelScope.launch { repo.setCategory(t, c) }
+    suspend fun filingPlan(t: Txn) = repo.filingPlan(t)
+    fun file(
+        t: Txn, category: String, sub: String?, reach: com.spendpulse.data.Reach, includeOwn: Boolean = false,
+        onDone: (com.spendpulse.data.FilingUndo?) -> Unit
+    ) = viewModelScope.launch { onDone(repo.file(t, category, sub, reach, includeOwn)) }
+    fun undoFiling(u: com.spendpulse.data.FilingUndo) = viewModelScope.launch { repo.undoFiling(u) }
     fun deleteCategory(name: String) = viewModelScope.launch { repo.deleteCategory(name) }
     fun setNote(t: Txn, note: String) = viewModelScope.launch { repo.setNote(t, note) }
     fun split(t: Txn, ways: Int) = viewModelScope.launch { repo.split(t, ways) }

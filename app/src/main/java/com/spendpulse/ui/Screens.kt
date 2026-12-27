@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import com.spendpulse.data.CardAccount
+import com.spendpulse.data.FilingUndo
+import com.spendpulse.data.Reach
 import com.spendpulse.data.SUB_BUDGET
 import com.spendpulse.data.subBudgetKey
 import com.spendpulse.security.Access
@@ -431,7 +433,7 @@ fun NoteNudge(d: Dashboard, vm: MainViewModel) {
                             vm.setNote(target, note)
                             Categorizer.fromNote(note)?.let { hint ->
                                 val made = CategoryStore.add(hint)
-                                if (made != target.category) vm.setCategory(target, made, false)
+                                if (made != target.category) vm.setCategory(target, made)
                             }
                             done = true
                         } else done = true
@@ -461,6 +463,15 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
     var emiOpen by remember(t.id) { mutableStateOf(false) }
     var confirmDelete by remember(t.id) { mutableStateOf(false) }
     var editOpen by remember(t.id) { mutableStateOf(false) }
+    // The category and sub-category just picked, waiting for the popup's answer.
+    var refile by remember(t.id) { mutableStateOf<Pair<String, String?>?>(null) }
+    var undo by remember(t.id) { mutableStateOf<FilingUndo?>(null) }
+    // Without a payee there are no other payments to ask about.
+    val knownPayee = t.vpa != null || com.spendpulse.data.Payee.isNamed(t.merchant)
+    fun pick(category: String, sub: String?) {
+        if (knownPayee) refile = category to sub
+        else vm.file(t, category, sub, Reach.ONE) { undo = it }
+    }
 
     ModalBottomSheet(onDismissRequest = { vm.setNote(t, note); onDismiss() }, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -484,8 +495,8 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
             }
 
             SheetLabel("Category")
-            if (t.vpa != null || !t.merchant.equals("Unknown", ignoreCase = true) && !t.merchant.equals("Cash", ignoreCase = true)) Text(
-                "A change here updates every payment to this payee, past and future.",
+            if (knownPayee) Text(
+                "You choose which payments to this payee change.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -498,7 +509,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 items(info.subs.size) { i ->
                     val s = info.subs[i]
                     SubTile(s, info.name == "Subscriptions", selected = s.name == t.subCategory, color = Color(info.color)) {
-                        vm.setSubCategory(t, if (s.name == t.subCategory) null else s.name)
+                        pick(t.category, if (s.name == t.subCategory) null else s.name)
                     }
                 }
             }
@@ -506,7 +517,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 allCats.forEach { c ->
                     FilterChip(
                         selected = c == t.category, shape = CircleShape, label = { Text(c) },
-                        onClick = { if (c != t.category) vm.setCategory(t, c, true) }
+                        onClick = { if (c != t.category) pick(c, null) }
                     )
                 }
                 FilterChip(
@@ -524,12 +535,14 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     Button(
                         {
                             val made = CategoryStore.add(newCat)
-                            if (made.isNotEmpty()) { newCat = ""; adding = false; if (made != t.category) vm.setCategory(t, made, true) }
+                            if (made.isNotEmpty()) { newCat = ""; adding = false; if (made != t.category) pick(made, null) }
                         },
                         shape = CircleShape
                     ) { Text("Add") }
                 }
             }
+
+            undo?.let { u -> FilingUndoBar(u) { vm.undoFiling(u); undo = null } }
 
             SheetLabel(if (t.isPerson) "Who is this?" else "Payee name")
             val shown = payeeName(t)
@@ -572,7 +585,7 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                 val fresh = allCats.none { it.equals(hinted, true) }
                 Spacer(Modifier.height(10.dp))
                 Button(
-                    { vm.setCategory(t, CategoryStore.add(hinted), true) },
+                    { pick(CategoryStore.add(hinted), null) },
                     shape = CircleShape
                 ) { Text((if (fresh) "Create \u201C" else "Use \u201C") + hinted + "\u201D") }
                 Text(
@@ -659,6 +672,9 @@ fun TxnSheet(t: Txn, vm: MainViewModel, onDismiss: () -> Unit, onGoToActivity: (
                     color = MaterialTheme.colorScheme.error
                 )
             }
+            refile?.let { (category, sub) ->
+                FilingSheet(t, category, sub, vm, { undo = it }) { refile = null }
+            }
             if (emiOpen) EmiDialog(t, vm) { emiOpen = false; onDismiss() }
         }
     }
@@ -677,7 +693,6 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
     val query by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val everyMonth by vm.allTime.collectAsStateWithLifecycle()
-    var pending by remember { mutableStateOf<Pair<Txn, String>?>(null) }
 
     fun dayName(ts: Long) = java.text.SimpleDateFormat("EEE, d MMM", java.util.Locale.getDefault()).format(Date(ts))
     LazyColumn(contentPadding = pad, verticalArrangement = gap) {
@@ -733,16 +748,6 @@ fun ActivityScreen(d: Dashboard, vm: MainViewModel) {
             }
         }
         item { Spacer(Modifier.height(72.dp)) }
-    }
-
-    pending?.let { (t, c) ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("Change category to $c?") },
-            text = { Text("Always categorize payments to ${payeeName(t)} as $c?") },
-            confirmButton = { TextButton(onClick = { vm.setCategory(t, c, true); pending = null }) { Text("Always") } },
-            dismissButton = { TextButton(onClick = { vm.setCategory(t, c, false); pending = null }) { Text("Just this one") } }
-        )
     }
 }
 

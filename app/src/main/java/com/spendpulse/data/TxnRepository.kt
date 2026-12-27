@@ -34,6 +34,16 @@ class TxnRepository(
         const val WINDOW_MS = 5 * 60 * 1000L
         const val SAME_SOURCE_MS = 90 * 1000L
         const val LEDGER_MATCH_MS = 2 * 60 * 1000L
+        /** A bank's SMS can come well after the UPI app's alert, or the other way round. */
+        const val LATE_MS = 30 * 60 * 1000L
+        private const val OLDEST_ALERT_MS = 7L * 24 * 60 * 60 * 1000
+
+        /**
+         * When the payment behind a notification happened. The time the notification carries
+         * ([shown]) stays the same when the app posts it again; the time it is read does not.
+         */
+        fun alertTime(shown: Long, now: Long): Long = if (shown in now - OLDEST_ALERT_MS..now) shown else now
+
         /** A statement row and a live alert for the same payment can be a day apart. */
         const val STATEMENT_WINDOW_MS = 36L * 60 * 60 * 1000L
         /** Your money leaving one of your accounts and landing in another. */
@@ -58,11 +68,13 @@ class TxnRepository(
     private suspend fun ruleMap() = rules.all().associate { it.keyword to it.category }
 
     /**
-     * In order of how much it knows: a rule the user set, then what this payee was filed under
-     * last time, then the merchant keyword map. Learning from the last payment means a second
-     * payment to the same shop or person lands where the user put the first, without asking.
+     * In order of how much it knows: what the user chose for this payee's new payments, then a rule
+     * from an earlier version, then what this payee was filed under last time, then the merchant
+     * keyword map. Learning from the last payment means a second payment to the same shop or person
+     * lands where the user put the first, without asking.
      */
     private suspend fun chooseCategory(merchant: String, vpa: String?): String {
+        Filing.pinFor(merchant, vpa)?.let { return it.category }
         val map = ruleMap()
         map[merchant.lowercase()]?.let { return it }
         // "Other" is not an answer worth repeating.
@@ -75,8 +87,10 @@ class TxnRepository(
         if (!Payee.isNamed(merchant) && vpa == null) emptyList()
         else dao.allOnce().filter { Payee.same(merchant, vpa, it.merchant, it.vpa) }
 
-    private suspend fun chooseSub(merchant: String, vpa: String?, category: String): String? =
-        history(merchant, vpa).firstOrNull { it.category == category && it.subCategory != null }?.subCategory
+    private suspend fun chooseSub(merchant: String, vpa: String?, category: String): String? {
+        Filing.pinFor(merchant, vpa)?.let { if (it.category == category) return it.sub }
+        return history(merchant, vpa).firstOrNull { it.category == category && it.subCategory != null }?.subCategory
+    }
 
     /**
      * Payments saved as new before their payee was recognised take the category already given
@@ -88,6 +102,15 @@ class TxnRepository(
         var count = 0
         for (t in all.filter { it.category == "Other" && it.subCategory == null }) {
             if (!Payee.isNamed(t.merchant) && t.vpa == null) continue
+            val pin = Filing.pinFor(t.merchant, t.vpa)
+            if (pin != null) {
+                // Only what the user's own choice for this payee covers.
+                if (pin.category == "Other" || t.timestamp < pin.since || t.id in Filing.state.own) continue
+                dao.setCategory(t.id, pin.category)
+                pin.sub?.let { dao.setSubCategory(t.id, it) }
+                count++
+                continue
+            }
             val known = filed.firstOrNull { Payee.same(t.merchant, t.vpa, it.merchant, it.vpa) } ?: continue
             dao.setCategory(t.id, known.category)
             known.subCategory?.let { dao.setSubCategory(t.id, it) }
@@ -125,6 +148,7 @@ class TxnRepository(
                 it.source != Source.MANUAL && it.source != Source.EMI &&
                     kotlin.math.abs(it.timestamp - now) <= SAME_SOURCE_MS && samePayee(it, p)
             }
+            ?: lateMatch(p, source, now)
 
         if (existing != null) {
             // Merged although the two alerts name different payees: the user may know better.
@@ -147,6 +171,8 @@ class TxnRepository(
         }
         // Scanning old messages must not bring back what the user deleted.
         if (source == Source.IMPORT && DeletedTxns.matches(p.amountPaise, p.isDebit, p.utr, smsId, now, WINDOW_MS)) return false
+        // Nor may a UPI app posting the same alert again.
+        if (source == Source.NOTIFICATION && DeletedTxns.matches(p.amountPaise, p.isDebit, p.utr, null, now, SAME_SOURCE_MS)) return false
         // A category and note the user picked when they scanned this payee's QR to pay.
         val pending = if (source != Source.IMPORT) PendingLabels.take(p.vpa) else null
         val category = pending?.category ?: if (p.salary) "Income" else chooseCategory(p.merchant, p.vpa)
@@ -175,6 +201,55 @@ class TxnRepository(
         markIfSelfTransfer(t.copy(id = id))
         if (source != Source.IMPORT) onNew(t.copy(id = id)) // live alerts only, not history
         return true
+    }
+
+    /**
+     * The other half of a payment whose SMS and app alert came far apart. Only when the two surely
+     * name one payee and the bank gave a reference: a second payment then has a reference of its own.
+     */
+    private suspend fun lateMatch(p: ParsedTxn, source: Source, now: Long): Txn? =
+        dao.candidates(p.amountPaise, p.isDebit, now - LATE_MS, now + LATE_MS)
+            .filter {
+                onePayment(it.source, it.utr, source, p.utr) && Payee.surelySame(it.merchant, it.vpa, p.merchant, p.vpa)
+            }
+            .minByOrNull { kotlin.math.abs(it.timestamp - now) }
+
+    /** One side is the bank's message, the other a UPI app's, and one reference at most between them. */
+    private fun onePayment(a: Source, utrA: String?, b: Source, utrB: String?): Boolean {
+        fun bank(s: Source) = s == Source.SMS || s == Source.IMPORT
+        return (a == Source.NOTIFICATION && bank(b) || b == Source.NOTIFICATION && bank(a)) &&
+            (utrA != null || utrB != null) && (utrA == null || utrB == null || utrA == utrB)
+    }
+
+    /**
+     * Joins pairs that earlier versions saved as two: the bank's SMS and the UPI app's alert for one
+     * payment. The entry the user has filed or written a note on is the one kept. A pair in
+     * [bothReal], or with the user's work on both sides, is left alone. Returns how many were joined.
+     */
+    suspend fun joinSavedCopies(bothReal: Set<String>): Int = ingestLock.withLock {
+        fun worked(t: Txn) = t.note.isNotBlank() || t.subCategory != null
+        val rows = dao.allOnce().filter { !it.excluded && it.originalPaise == null }
+        val gone = mutableSetOf<Long>()
+        for (app in rows.filter { it.source == Source.NOTIFICATION }) {
+            val bank = rows.filter {
+                it.id !in gone && it.amountPaise == app.amountPaise && it.isDebit == app.isDebit &&
+                    kotlin.math.abs(it.timestamp - app.timestamp) <= LATE_MS &&
+                    onePayment(it.source, it.utr, app.source, app.utr) &&
+                    Payee.surelySame(it.merchant, it.vpa, app.merchant, app.vpa) &&
+                    NotDuplicates.keyOf(it.id, app.id) !in bothReal
+            }.minByOrNull { kotlin.math.abs(it.timestamp - app.timestamp) } ?: continue
+            if (worked(app) && worked(bank)) continue
+            val (keep, drop) = if (worked(app)) app to bank else bank to app
+            dao.update(
+                keep.copy(
+                    account = keep.account ?: drop.account, utr = keep.utr ?: drop.utr, smsId = keep.smsId ?: drop.smsId,
+                    bank = keep.bank ?: drop.bank, vpa = keep.vpa ?: drop.vpa
+                )
+            )
+            dao.delete(drop)
+            gone.add(bank.id)
+        }
+        gone.size
     }
 
     /**
@@ -298,7 +373,7 @@ class TxnRepository(
         category: String? = null, subCategory: String? = null
     ) {
         val m = merchant.ifBlank { "Cash" }
-        val chosen = category ?: Categorizer.categorize(m, ruleMap())
+        val chosen = category ?: Filing.pinFor(m, null)?.category ?: Categorizer.categorize(m, ruleMap())
         dao.insert(
             Txn(
                 amountPaise = amountPaise, isDebit = true, merchant = m,
@@ -343,32 +418,53 @@ class TxnRepository(
         )
     }
 
+    /** Files this payment only, with nothing learnt from it: what a note suggests. */
+    suspend fun setCategory(t: Txn, category: String) = dao.setCategory(t.id, category)
+
+    /** What the "Change which payments?" popup counts from. Null when the payment is gone. */
+    suspend fun filingPlan(t: Txn): FilingPlan? {
+        val now = dao.byId(t.id) ?: return null
+        return FilingPlan(now, history(now.merchant, now.vpa), Filing.state.own)
+    }
+
     /**
-     * remember = true refiles every past payment to the same payee and saves rules for future
-     * ones. A sub-category belongs to its category, so it is kept only while that stays.
+     * Files [t], and as many other payments to its payee as [reach] says, under [category] and [sub].
+     * New payments follow when the reach covers them; otherwise they stay filed as they were until now.
      */
-    suspend fun setCategory(t: Txn, category: String, remember: Boolean) {
-        dao.setCategory(t.id, category)
-        if (remember) fileAllLike(t.id)
-    }
-
-    /** Applies to every payment to the same payee, past and future. Null clears it. */
-    suspend fun setSubCategory(t: Txn, sub: String?) {
-        dao.setSubCategory(t.id, sub)
-        fileAllLike(t.id)
-    }
-
-    /** Gives the payee's other payments the category and sub-category this one now has. */
-    private suspend fun fileAllLike(id: Long) {
-        val now = dao.byId(id) ?: return
-        val all = history(now.merchant, now.vpa)
-        for (x in all) {
-            dao.setCategory(x.id, now.category)
-            dao.setSubCategory(x.id, now.subCategory)
+    suspend fun file(t: Txn, category: String, sub: String?, reach: Reach, includeOwn: Boolean = false): FilingUndo? =
+        ingestLock.withLock {
+            val plan = filingPlan(t) ?: return@withLock null
+            val now = plan.t
+            val before = Filing.state
+            val rows = plan.hits(category, sub, reach, includeOwn)
+            // Read before anything changes: it is learnt from the payments about to change.
+            val usual = if (reach.covers) category else chooseCategory(now.merchant, now.vpa)
+            val usualSub = if (reach.covers) sub else chooseSub(now.merchant, now.vpa, usual)
+            for (x in rows) {
+                dao.setCategory(x.id, category)
+                dao.setSubCategory(x.id, sub)
+            }
+            if (Payee.isNamed(now.merchant) || now.vpa != null) {
+                val since = when (reach) {
+                    Reach.UPCOMING -> now.timestamp
+                    Reach.PAST -> now.timestamp + 1
+                    else -> 0L
+                }
+                val ids = rows.map { it.id }.toSet()
+                Filing.pin(
+                    PayeePin(now.merchant, now.vpa, usual, usualSub, since),
+                    if (reach == Reach.ONE) before.own + ids else before.own - ids
+                )
+            }
+            FilingUndo(rows, before)
         }
-        // A rule under an old spelling would otherwise keep the old answer.
-        all.map { it.merchant }.filter(Payee::isNamed).map { it.lowercase() }.distinct()
-            .forEach { rules.upsert(CategoryRule(it, now.category)) }
+
+    suspend fun undoFiling(u: FilingUndo) = ingestLock.withLock {
+        for (x in u.before) {
+            dao.setCategory(x.id, x.category)
+            dao.setSubCategory(x.id, x.subCategory)
+        }
+        Filing.set(u.state)
     }
 
     /** A user-made category goes; what was filed under it is kept, under Other. */
@@ -377,6 +473,7 @@ class TxnRepository(
         rules.renameCategory(name, "Other")
         budgetDao.deleteWithSubs(name)
         CategoryStore.remove(name)
+        Filing.dropCategory(name)
     }
 
     suspend fun toggleExcluded(t: Txn) = dao.setExcluded(t.id, !t.excluded)
@@ -459,17 +556,7 @@ class TxnRepository(
         return false
     }
 
-    /** Both sides name a readable payee and share no word. A handle, a number or "Unknown" proves nothing. */
-    private fun differentPayees(t: Txn, p: ParsedTxn): Boolean {
-        if (t.vpa != null && p.vpa != null) return !t.vpa.equals(p.vpa, ignoreCase = true)
-        fun words(name: String): Set<String>? {
-            if (Payee.isStandIn(name) || name.contains('@') || name.any { it.isDigit() }) return null
-            return name.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 3 }.toSet().ifEmpty { null }
-        }
-        val a = words(t.merchant) ?: return false
-        val b = words(p.merchant) ?: return false
-        return a.none { x -> b.any { y -> x.startsWith(y) || y.startsWith(x) } }
-    }
+    private fun differentPayees(t: Txn, p: ParsedTxn) = Payee.differ(t.merchant, t.vpa, p.merchant, p.vpa)
 
     /** Deletes one payment outright — for a stray duplicate the user wants gone, not just hidden. */
     suspend fun delete(t: Txn) {
