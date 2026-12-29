@@ -106,6 +106,14 @@ object TxnParser {
         "UTIB", "INDB", "HSBC", "BOBCARD", "JK", "UMRN"
     )
 
+    /** Shouted to get attention, never the name of who is paid: "URGENT: Rs 1,100 is due". */
+    private val shouts = setOf(
+        "URGENT", "IMPORTANT", "ATTENTION", "WARNING", "REMINDER", "IMMEDIATE", "IMMEDIATELY", "KINDLY", "PLEASE",
+        "OVERDUE", "DUE", "PENDING", "FAILED", "DECLINED", "UNSUCCESSFUL"
+    )
+
+    fun isShout(name: String) = name in shouts
+
     /**
      * Where an alert stops describing the payment and starts the help text: "Not you? Call
      * 1800... to block", "for dispute", "Avl Bal". The merchant is never in there, but its
@@ -376,7 +384,7 @@ object TxnParser {
         val bankWords = bank?.split(' ', '&')?.map { it.uppercase() }?.toSet() ?: emptySet()
         val shouted = capsRx.findAll(text.replace(accountWordRx, " a/c ")).map { run ->
             run.value.split(Regex(" +")).map { it.trim('.', '-', '\'') }
-                .filter { it !in capsStop && it !in bankWords && !it.any { c -> c.isDigit() } }
+                .filter { it !in capsStop && it !in shouts && it !in bankWords && !it.any { c -> c.isDigit() } }
                 .joinToString(" ")
         }.firstOrNull { name -> name.split(' ').any { it.length >= 3 } }
         return shouted ?: "Unknown"
@@ -488,8 +496,28 @@ object TxnParser {
     fun skipped(text: String, sender: String? = null): ParsedTxn? {
         if (isLedgerApp(text, sender) || carriesOtp(text) || !noMoneyMoved(text)) return null
         if (advertRx.containsMatchIn(text)) return null
-        return read(text, sender)
+        val found = read(text, sender) ?: return null
+        // Only the name is taken from the shortened wording; every other fact is from the message itself.
+        return found.copy(merchant = read(nameOnly(text), sender)?.merchant ?: found.merchant)
     }
+
+    /** "pay today to avoid charges", "pay now to continue": what paying is for, not who is paid. */
+    private val purposeRx = Regex(
+        """\bto\s+(?:avoid|prevent|continue|proceed|retry|restore|renew|ensure|maintain|pay|make)\b[^.,;!?\n]*""", RegexOption.IGNORE_CASE
+    )
+    /** "declined on your card due to insufficient funds". */
+    private val causeRx = Regex(
+        """(\b(?:failed|declined|unsuccessful)\b[^.!?\n]*?)\bdue\s+to\b[^.,;!?\n]*""", RegexOption.IGNORE_CASE
+    )
+    /** "to SWIGGY failed", "to Airtel is pending", "to RAVI but the transaction failed": the name has ended. */
+    private val outcomeRx = Regex(
+        """\s+(?:but\b|could\s+not\s+be\b|(?:(?:has|have|is|was)\s+(?:been\s+)?)?(?:failed|declined|unsuccessful|pending|overdue|due)\b)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** A failed payment or a reminder, without the wording that was being read as part of the name. */
+    private fun nameOnly(text: String) =
+        text.replace(purposeRx, " ").replace(causeRx, "$1 ").replace(outcomeRx, "\n")
 
     fun parse(text: String, sender: String? = null): ParsedTxn? =
         if (isLedgerApp(text, sender) || carriesOtp(text) || noMoneyMoved(text)) null else read(text, sender)

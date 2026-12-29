@@ -46,7 +46,9 @@ class SpendNotificationListener : NotificationListenerService() {
         if (parsed == null) {
             TxnParser.skipped(text)?.let {
                 ReviewInbox.load(applicationContext)
-                ReviewInbox.add(it, Source.NOTIFICATION, System.currentTimeMillis(), ReviewInbox.SKIPPED)
+                // The notification's own time, so the same alert posted again is not a new message.
+                val at = TxnRepository.alertTime(sbn.notification.`when`, System.currentTimeMillis())
+                ReviewInbox.add(it, Source.NOTIFICATION, at, ReviewInbox.SKIPPED)
             }
             return
         }

@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.spendpulse.data.Payee
 import com.spendpulse.data.ReviewInbox
 import com.spendpulse.data.ReviewItem
 import java.text.DateFormat
@@ -86,7 +87,9 @@ private fun ReviewRow(item: ReviewItem, vm: MainViewModel) {
             .background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(item.merchant, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+            // With no name in the message, who sent it says more than "Unknown".
+            val name = if (Payee.isNamed(item.merchant)) item.merchant else item.bank?.let { "From $it" } ?: item.merchant
+            Text(name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text((if (item.isDebit) "\u2212" else "+") + rupees(item.paise), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         Text(

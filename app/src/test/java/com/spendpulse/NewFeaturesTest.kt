@@ -37,7 +37,7 @@ class NewFeaturesTest {
     )
     private val now = System.currentTimeMillis() - 3_600_000
 
-    @Before fun reset() { DeletedTxns.clear(); ReviewInbox.clear() }
+    @Before fun reset() { DeletedTxns.clear(); ReviewInbox.reset() }
 
     private fun p(text: String) = TxnParser.parse(text, "VM-HDFCBK-S")
 
