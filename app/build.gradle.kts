@@ -85,6 +85,8 @@ dependencies {
     // To bundle it again for fully offline use: com.google.mlkit:text-recognition:16.0.1
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Asks Play Services to download the bill reader: that is only automatic for Play Store installs.
+    implementation("com.google.android.gms:play-services-base:18.5.0")
     implementation("androidx.compose.material:material-icons-extended")
     // Reads the text of bank statement PDFs on the phone, including password-protected ones.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")

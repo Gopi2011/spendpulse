@@ -45,16 +45,15 @@ import androidx.compose.ui.unit.dp
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.spendpulse.data.CategoryStore
 import com.spendpulse.data.PendingLabels
 import com.spendpulse.parser.BillGuess
 import com.spendpulse.parser.QuickAdd
 import com.spendpulse.parser.QuickAddParser
 import com.spendpulse.parser.UpiTarget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /** Lets the Quick Settings tile ask the app to open "Add cash" the next time it is on screen. */
 object QuickAddBus {
@@ -89,25 +88,49 @@ fun rememberVoiceAdd(onResult: (QuickAdd) -> Unit): () -> Unit {
 }
 
 /**
- * Bill photo → text → a cash spend. The camera app returns a thumbnail (no camera permission
- * of our own), ML Kit reads the text on-device, and QuickAddParser pulls out the total, shop
- * and date for the caller to confirm.
+ * Bill photo → text → a cash spend. The phone's camera app takes a full-size photo (no camera
+ * permission of our own), BillReader reads it on the phone, and the caller gets the total, shop
+ * and date to confirm.
  */
 @Composable
 fun rememberBillScan(onResult: (BillGuess) -> Unit): () -> Unit {
     val ctx = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        if (bmp == null) return@rememberLauncherForActivityResult
-        try {
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            recognizer.process(InputImage.fromBitmap(bmp, 0))
-                .addOnSuccessListener { onResult(QuickAddParser.parseBill(it.text)) }
-                .addOnFailureListener { Toast.makeText(ctx, "Couldn't read the bill, try again", Toast.LENGTH_SHORT).show() }
-        } catch (_: Throwable) {
-            Toast.makeText(ctx, "Bill reading isn't available on this phone", Toast.LENGTH_SHORT).show()
+    val scope = rememberCoroutineScope()
+    val deliver by rememberUpdatedState(onResult)
+    fun say(text: String) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        // Some camera apps report "cancelled" even after saving, so the saved photo decides.
+        if (!BillReader.hasPhoto(ctx)) {
+            if (taken) say("The camera didn't save the photo, try again")
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            try {
+                say(if (BillReader.isReady(ctx)) "Reading the bill\u2026" else "Getting the bill reader ready. Only needed once, uses internet\u2026")
+                val bill = BillReader.read(ctx)
+                if (bill.amountPaise == null) say("Couldn't find the total. Type it, or scan again closer and flat.")
+                deliver(bill)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: BillReader.NotReady) {
+                say("The bill reader is still downloading. Check your internet and scan again in a minute.")
+            } catch (_: Throwable) {
+                say("Couldn't read the bill, try again")
+            } finally {
+                BillReader.clear(ctx)
+            }
         }
     }
-    return { try { ExternalTask.starting(); launcher.launch(null) } catch (_: Throwable) {} }
+    return {
+        try {
+            BillReader.prepare(ctx)
+            val photo = BillReader.newPhoto(ctx)
+            ExternalTask.starting()
+            launcher.launch(photo)
+        } catch (_: Throwable) {
+            say("Couldn't open the camera on this phone")
+        }
+    }
 }
 
 /** Opens Google's QR scanner (its own UI, no camera permission) and returns a UPI payee. */

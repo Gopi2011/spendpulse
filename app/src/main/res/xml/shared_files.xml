@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only this folder can be handed to another app, and only for a file the user shares. -->
+<!-- Only these folders can be opened to another app, one file at a time. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- Where the camera app saves a bill photo. It is deleted once read. -->
+    <cache-path name="scan" path="scan/" />
 </paths>

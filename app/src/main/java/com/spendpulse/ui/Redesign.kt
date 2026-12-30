@@ -330,10 +330,14 @@ fun BrandBar(onNotices: () -> Unit, onSettings: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Filled.Notifications, "Notifications", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
             if (unread > 0) Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp).defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                    .clip(CircleShape).background(MaterialTheme.colorScheme.error).padding(horizontal = 4.dp),
+                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp).size(18.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.error),
                 contentAlignment = Alignment.Center
-            ) { Text(if (unread > 9) "9+" else "$unread", fontSize = 10.sp, color = MaterialTheme.colorScheme.onError) }
+            ) {
+                // Its own line height: the theme's is taller than the circle and pushes the number off centre.
+                Text(if (unread > 9) "9+" else "$unread", fontSize = 10.sp, lineHeight = 10.sp, maxLines = 1,
+                    softWrap = false, color = MaterialTheme.colorScheme.onError)
+            }
         }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val version = ProfilePhoto.version
